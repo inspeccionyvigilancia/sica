@@ -6,7 +6,7 @@
  */
 
 // REEMPLAZAR con la URL de implementación de Google Apps Script (termina en /exec)
-const API_URL = 'https://script.google.com/macros/s/AKfycbyvlRWjVtstKUGxBsrf80XjxzImown07YFjQSjMZglnS_VVnnYivtkSOq98k-fiiTrl/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbwBnnCP2OJZxeGG0VYvlO8fbS9rAWDCROzvvv6Cf0ofYmqyohcQubK7zixN4COs2D0/exec';
 
 const STATE = {
   token: null,
@@ -23,17 +23,12 @@ const STATE = {
   }
 };
 
-/* ============================================================================
- * INICIALIZACIÓN
- * ============================================================================ */
-
 document.addEventListener('DOMContentLoaded', () => {
   bindEvents();
   restoreSession();
 });
 
 function bindEvents() {
-  // Autenticación
   document.getElementById('loginForm').addEventListener('submit', onLoginSubmit);
   document.getElementById('btnShowReset').addEventListener('click', () => showAuthPanel('resetStep1Form'));
   document.querySelectorAll('.btnBackToLogin').forEach(btn => {
@@ -42,7 +37,6 @@ function bindEvents() {
   document.getElementById('resetStep1Form').addEventListener('submit', onResetStep1Submit);
   document.getElementById('resetStep2Form').addEventListener('submit', onResetStep2Submit);
 
-  // Sesión y cambio de clave
   document.getElementById('btnLogout').addEventListener('click', onLogout);
   document.getElementById('btnOpenChangePass').addEventListener('click', () => {
     document.getElementById('changePassForm').reset();
@@ -52,12 +46,10 @@ function bindEvents() {
   document.getElementById('btnCancelChangePass').addEventListener('click', closeChangePassModal);
   document.getElementById('changePassForm').addEventListener('submit', onChangePasswordSubmit);
 
-  // Gestión de pestañas
   document.getElementById('sheetSelector').addEventListener('change', (e) => loadSheetData(e.target.value));
   document.getElementById('btnRefreshData').addEventListener('click', () => loadSheetData(STATE.currentSheet));
   document.getElementById('btnCreateSheet').addEventListener('click', onCreateSheet);
 
-  // Filtros Administrador
   document.getElementById('filterCoddane').addEventListener('input', applyFiltersAndRender);
   document.getElementById('filterMunicipio').addEventListener('change', applyFiltersAndRender);
   document.getElementById('filterInstitucion').addEventListener('input', applyFiltersAndRender);
@@ -68,13 +60,9 @@ function bindEvents() {
     applyFiltersAndRender();
   });
 
-  // Envío Operador
   document.getElementById('btnSubmitOperator').addEventListener('click', onSubmitOperatorData);
+  document.getElementById('btnExportExcel').addEventListener('click', exportToExcel);
 }
-
-/* ============================================================================
- * COMUNICACIÓN CON GOOGLE APPS SCRIPT (SIN CORS PREFLIGHT)
- * ============================================================================ */
 
 async function apiCall(payload, loaderMsg = 'Procesando...') {
   if (!API_URL || API_URL.includes('PEGA_AQUI')) {
@@ -98,10 +86,6 @@ async function apiCall(payload, loaderMsg = 'Procesando...') {
     hideLoader();
   }
 }
-
-/* ============================================================================
- * FLUJO DE SESIÓN Y RECUPERACIÓN DE CLAVE
- * ============================================================================ */
 
 function showAuthPanel(formId) {
   ['loginForm', 'resetStep1Form', 'resetStep2Form'].forEach(id => {
@@ -228,10 +212,6 @@ async function onChangePasswordSubmit(e) {
   }
 }
 
-/* ============================================================================
- * INICIO DE INTERFAZ POR ROL (ADMINISTRADOR / OPERADOR)
- * ============================================================================ */
-
 async function enterApp() {
   document.getElementById('authView').classList.add('hidden');
   document.getElementById('appView').classList.remove('hidden');
@@ -243,7 +223,6 @@ async function enterApp() {
     ? 'ADMINISTRADOR · Solo Consulta y Gestión'
     : 'OPERADOR · CODDANE: ' + STATE.user.coddane;
 
-  // Mostrar u ocultar bloques según rol
   document.getElementById('adminCreateSheetBox').classList.toggle('hidden', !isAdmin);
   document.getElementById('adminFiltersBox').classList.toggle('hidden', !isAdmin);
   document.getElementById('chartReportCard').classList.toggle('hidden', !isAdmin);
@@ -256,7 +235,12 @@ async function enterApp() {
 async function loadSheetsList(selectSheetName = null) {
   try {
     const res = await apiCall({ action: 'getSheets', token: STATE.token }, 'Cargando pestañas...');
-    STATE.sheets = res.sheets || [];
+    // Filtro preventivo en cliente para ocultar "Instituciones" y "Usuarios"
+    STATE.sheets = (res.sheets || []).filter(name => {
+      const norm = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+      return norm !== 'instituciones' && norm !== 'usuarios';
+    });
+
     const selector = document.getElementById('sheetSelector');
     selector.innerHTML = '';
 
@@ -305,10 +289,6 @@ async function onCreateSheet() {
     showToast(err.message, 'error');
   }
 }
-
-/* ============================================================================
- * CARGA DE DATOS, FILTRADO Y RENDERIZADO DE TABLA
- * ============================================================================ */
 
 async function loadSheetData(sheetName) {
   if (!sheetName) return;
@@ -379,7 +359,6 @@ function renderTable() {
     ? 'Vista de solo consulta. Mostrando ' + STATE.filteredRows.length + ' de ' + STATE.rawRows.length + ' instituciones.'
     : 'Institución asociada al CODDANE ' + STATE.user.coddane + '. Diligencie únicamente las columnas resaltadas.';
 
-  // Encabezados: el operador NO ve las columnas SI (E) ni NO (F)
   thead.innerHTML = `
     <tr>
       <th>N°</th>
@@ -468,7 +447,6 @@ function renderTable() {
       <td class="cell-formula" data-calc="pctEstudiantes">${formatPct(calc.pctEstudiantes)}</td>
     `;
 
-    // Escuchar edición en tiempo real para actualizar fórmulas y gráficos al instante
     if (canEdit) {
       tr.querySelectorAll('.cell-input').forEach(inp => {
         inp.addEventListener('input', () => {
@@ -531,8 +509,106 @@ function renderTotalsFooter() {
 }
 
 /* ============================================================================
- * ENVÍO DE INFORMACIÓN DEL OPERADOR
+ * EXPORTACIÓN A EXCEL (Reporte.xlsx)
  * ============================================================================ */
+
+function exportToExcel() {
+  if (typeof XLSX === 'undefined') {
+    showToast('No se pudo cargar la librería de exportación a Excel. Verifique su conexión a internet.', 'error');
+    return;
+  }
+
+  if (!STATE.filteredRows || STATE.filteredRows.length === 0) {
+    showToast('No hay registros en la consulta actual para exportar.', 'info');
+    return;
+  }
+
+  const isAdmin = STATE.user.role === 'ADMINISTRADOR';
+  const totals = computeAggregates(STATE.filteredRows);
+
+  const headers = [
+    'N°',
+    'CODDANE',
+    'Municipio',
+    'Institución Educativa'
+  ];
+
+  if (isAdmin) {
+    headers.push('SI', 'NO');
+  }
+
+  headers.push(
+    'Total Docentes y Directivos Docentes',
+    'Docentes que SÍ Cumplieron Jornada Lab.',
+    'Docentes que NO Cumplieron Jornada Lab.',
+    '% Cumplimiento Jornada Laboral',
+    'Total de Estudiantes',
+    'Estudiantes que SÍ Cumplieron Jornada Acad.',
+    'Estudiantes que NO Cumplieron Jornada Acad.',
+    '% Cumplimiento Jornada Académica'
+  );
+
+  const dataRows = STATE.filteredRows.map(r => {
+    const calc = computeRowFormulas(r);
+    const rowArr = [r.nro, r.coddane, r.municipio, r.institucion];
+
+    if (isAdmin) {
+      rowArr.push(r.si || '', r.no || '');
+    }
+
+    rowArr.push(
+      r.totalDocentes !== null ? r.totalDocentes : '',
+      r.docentesSi !== null ? r.docentesSi : '',
+      calc.docentesNo !== null ? calc.docentesNo : '',
+      calc.pctDocentes !== null ? Number((calc.pctDocentes * 100).toFixed(1)) + '%' : '',
+      r.totalEstudiantes !== null ? r.totalEstudiantes : '',
+      r.estudiantesSi !== null ? r.estudiantesSi : '',
+      calc.estudiantesNo !== null ? calc.estudiantesNo : '',
+      calc.pctEstudiantes !== null ? Number((calc.pctEstudiantes * 100).toFixed(1)) + '%' : ''
+    );
+    return rowArr;
+  });
+
+  // Fila de totales consolidados al final del archivo
+  const totalRow = ['TOTAL CONSOLIDADO', '', '', ''];
+  if (isAdmin) totalRow.push('', '');
+  totalRow.push(
+    totals.totalDocentes,
+    totals.docentesSi,
+    totals.docentesNo,
+    Number((totals.pctDocentes * 100).toFixed(1)) + '%',
+    totals.totalEstudiantes,
+    totals.estudiantesSi,
+    totals.estudiantesNo,
+    Number((totals.pctEstudiantes * 100).toFixed(1)) + '%'
+  );
+
+  const sheetData = [
+    ['SECRETARÍA DE EDUCACIÓN DE CALDAS - UNIDAD DE INSPECCIÓN Y VIGILANCIA'],
+    ['REPORTE CESE DE ACTIVIDADES - PESTAÑA: ' + STATE.currentSheet],
+    [],
+    headers,
+    ...dataRows,
+    totalRow
+  ];
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(sheetData);
+
+  // Ajuste de anchos de columna para mejor lectura en Excel
+  ws['!cols'] = headers.map((h, i) => {
+    if (i === 3) return { wch: 42 };
+    if (i === 2) return { wch: 20 };
+    if (i === 1) return { wch: 16 };
+    return { wch: 18 };
+  });
+
+  const safeSheetName = (STATE.currentSheet || 'Reporte').replace(/[\[\]\*\?\/\\:]/g, '-').slice(0, 31);
+  XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
+  XLSX.writeFile(wb, 'Reporte.xlsx');
+
+  showToast('Archivo Reporte.xlsx generado y descargado correctamente.', 'success');
+}
 
 async function onSubmitOperatorData() {
   const pending = STATE.filteredRows.filter(r => !r.submitted);
@@ -586,10 +662,6 @@ async function onSubmitOperatorData() {
   }
 }
 
-/* ============================================================================
- * ESTADÍSTICAS Y GRÁFICOS EN TIEMPO REAL (CHART.JS)
- * ============================================================================ */
-
 function computeAggregates(rows) {
   let ieSi = 0, ieNo = 0;
   let totalDocentes = 0, docentesSi = 0, docentesNo = 0;
@@ -630,7 +702,6 @@ function updateDashboardRealtime() {
   const agg = computeAggregates(STATE.filteredRows);
   const isAdmin = STATE.user.role === 'ADMINISTRADOR';
 
-  // KPIs
   document.getElementById('kpi1Value').textContent = `${agg.ieSi} / ${agg.totalIE}`;
   document.getElementById('kpi1Sub').textContent = `${formatPct(agg.pctReporte)} reportaron (${agg.ieNo} pendientes)`;
 
@@ -643,7 +714,6 @@ function updateDashboardRealtime() {
   document.getElementById('kpi4Value').textContent = `${formatInt(agg.docentesNo)} Doc. · ${formatInt(agg.estudiantesNo)} Est.`;
   document.getElementById('kpi4Sub').textContent = 'No cumplieron la jornada';
 
-  // Gráfico 1 (Admin): IE Reportaron vs No Reportaron
   if (isAdmin) {
     renderDoughnutChart('reporteIE', 'chartReporteIE',
       ['IE Sí Reportaron', 'IE No Reportaron'],
@@ -652,21 +722,18 @@ function updateDashboardRealtime() {
     );
   }
 
-  // Gráfico 2: Docentes
   renderDoughnutChart('docentes', 'chartDocentes',
     ['SÍ Cumplieron', 'NO Cumplieron'],
     [agg.docentesSi, agg.docentesNo],
     ['#094062', '#f9c900']
   );
 
-  // Gráfico 3: Estudiantes
   renderDoughnutChart('estudiantes', 'chartEstudiantes',
     ['SÍ Cumplieron', 'NO Cumplieron'],
     [agg.estudiantesSi, agg.estudiantesNo],
     ['#006b39', '#6e7c7c']
   );
 
-  // Gráfico 4 (Admin): Comparativo por Municipio
   if (isAdmin) {
     renderMunicipiosChart(STATE.filteredRows);
   }
@@ -753,10 +820,6 @@ function renderMunicipiosChart(rows) {
     }
   });
 }
-
-/* ============================================================================
- * UTILIDADES DE INTERFAZ
- * ============================================================================ */
 
 function showLoader(text) {
   document.getElementById('loaderText').textContent = text;
