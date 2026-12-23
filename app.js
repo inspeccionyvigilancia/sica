@@ -6,12 +6,13 @@
  */
 
 // REEMPLAZAR con la URL de implementación de Google Apps Script (termina en /exec)
-const API_URL = 'https://script.google.com/macros/s/AKfycbwBnnCP2OJZxeGG0VYvlO8fbS9rAWDCROzvvv6Cf0ofYmqyohcQubK7zixN4COs2D0/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbyrEwS-XpR8Ng9otq1yP0Nn8nojBiqx_71FbuC9QrKC-cX8Nuu86RpOZRXdRPhYsVXR/exec';
 
 const STATE = {
   token: null,
   user: null,
   sheets: [],
+  templateSheet: '01/01/2027',
   currentSheet: '',
   rawRows: [],
   filteredRows: [],
@@ -20,6 +21,14 @@ const STATE = {
     docentes: null,
     estudiantes: null,
     municipios: null
+  },
+  crud: {
+    table: '',      // 'usuarios' | 'instituciones'
+    sheetName: '',
+    headers: [],
+    rows: [],
+    filteredRows: [],
+    editingRowNumber: null
   }
 };
 
@@ -47,8 +56,22 @@ function bindEvents() {
   document.getElementById('changePassForm').addEventListener('submit', onChangePasswordSubmit);
 
   document.getElementById('sheetSelector').addEventListener('change', (e) => loadSheetData(e.target.value));
-  document.getElementById('btnRefreshData').addEventListener('click', () => loadSheetData(STATE.currentSheet));
+  document.getElementById('btnRefreshData').addEventListener('click', () => {
+    if (STATE.currentSheet) loadSheetData(STATE.currentSheet);
+    else loadSheetsList();
+  });
   document.getElementById('btnCreateSheet').addEventListener('click', onCreateSheet);
+
+  // Botones Administrador: USUARIO e INSTITUCIONES
+  document.getElementById('btnOpenUsuarios').addEventListener('click', () => openCrudModal('usuarios'));
+  document.getElementById('btnOpenInstituciones').addEventListener('click', () => openCrudModal('instituciones'));
+  document.getElementById('btnCloseCrudModal').addEventListener('click', closeCrudModal);
+  document.getElementById('btnCloseCrudModalFooter').addEventListener('click', closeCrudModal);
+  document.getElementById('crudSearchInput').addEventListener('input', applyCrudFilterAndRender);
+  document.getElementById('btnCrudRefresh').addEventListener('click', () => loadCrudRecords(STATE.crud.table));
+  document.getElementById('btnCrudNew').addEventListener('click', () => openCrudForm(null));
+  document.getElementById('btnCrudCancelForm').addEventListener('click', hideCrudForm);
+  document.getElementById('crudForm').addEventListener('submit', onCrudFormSubmit);
 
   document.getElementById('filterCoddane').addEventListener('input', applyFiltersAndRender);
   document.getElementById('filterMunicipio').addEventListener('change', applyFiltersAndRender);
@@ -131,10 +154,12 @@ async function onLogout() {
       await apiCall({ action: 'logout', token: STATE.token }, 'Cerrando sesión...');
     }
   } catch (_) {}
+  closeCrudModal();
   STATE.token = null;
   STATE.user = null;
   STATE.rawRows = [];
   STATE.filteredRows = [];
+  STATE.currentSheet = '';
   sessionStorage.removeItem('sedcaldas_session');
   document.getElementById('appView').classList.add('hidden');
   document.getElementById('authView').classList.remove('hidden');
@@ -213,6 +238,7 @@ async function onChangePasswordSubmit(e) {
 }
 
 async function enterApp() {
+  closeCrudModal();
   document.getElementById('authView').classList.add('hidden');
   document.getElementById('appView').classList.remove('hidden');
 
@@ -224,6 +250,7 @@ async function enterApp() {
     : 'OPERADOR · CODDANE: ' + STATE.user.coddane;
 
   document.getElementById('adminCreateSheetBox').classList.toggle('hidden', !isAdmin);
+  document.getElementById('adminManageBox').classList.toggle('hidden', !isAdmin);
   document.getElementById('adminFiltersBox').classList.toggle('hidden', !isAdmin);
   document.getElementById('chartReportCard').classList.toggle('hidden', !isAdmin);
   document.getElementById('chartMunicipiosCard').classList.toggle('hidden', !isAdmin);
@@ -235,29 +262,51 @@ async function enterApp() {
 async function loadSheetsList(selectSheetName = null) {
   try {
     const res = await apiCall({ action: 'getSheets', token: STATE.token }, 'Cargando pestañas...');
-    // Filtro preventivo en cliente para ocultar "Instituciones" y "Usuarios"
+    const isAdmin = STATE.user.role === 'ADMINISTRADOR';
+    STATE.templateSheet = res.templateSheet || '01/01/2027';
+
+    // Filtro preventivo en cliente: ocultar Usuarios, Instituciones y (para operadores) 01/01/2027
     STATE.sheets = (res.sheets || []).filter(name => {
-      const norm = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-      return norm !== 'instituciones' && norm !== 'usuarios';
+      const norm = normalizeClientText(name);
+      if (norm === 'instituciones' || norm === 'usuarios') return false;
+      if (!isAdmin && norm === '01/01/2027') return false;
+      return true;
     });
 
     const selector = document.getElementById('sheetSelector');
     selector.innerHTML = '';
 
+    if (STATE.sheets.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'Sin pestañas disponibles';
+      selector.appendChild(opt);
+      STATE.currentSheet = '';
+      STATE.rawRows = [];
+      STATE.filteredRows = [];
+      renderTable();
+      updateDashboardRealtime();
+      if (!isAdmin) {
+        const banner = document.getElementById('operatorStatusBanner');
+        banner.classList.remove('hidden');
+        banner.className = 'status-banner status-locked';
+        banner.textContent = 'Aún no hay pestañas de reporte habilitadas por el administrador.';
+      }
+      return;
+    }
+
     STATE.sheets.forEach(name => {
       const opt = document.createElement('option');
       opt.value = name;
-      opt.textContent = name === res.templateSheet ? name + ' (Plantilla)' : name;
+      opt.textContent = (isAdmin && name === STATE.templateSheet) ? name + ' (Plantilla)' : name;
       selector.appendChild(opt);
     });
 
-    if (STATE.sheets.length > 0) {
-      const target = (selectSheetName && STATE.sheets.includes(selectSheetName))
-        ? selectSheetName
-        : STATE.sheets[0];
-      selector.value = target;
-      await loadSheetData(target);
-    }
+    const target = (selectSheetName && STATE.sheets.includes(selectSheetName))
+      ? selectSheetName
+      : STATE.sheets[0];
+    selector.value = target;
+    await loadSheetData(target);
   } catch (err) {
     showToast(err.message, 'error');
     if (err.message.toLowerCase().includes('sesión')) {
@@ -354,7 +403,9 @@ function renderTable() {
   const statusBanner = document.getElementById('operatorStatusBanner');
   const submitBox = document.getElementById('operatorSubmitBox');
 
-  document.getElementById('tableTitle').textContent = 'Matriz de Tabulación — Pestaña: ' + STATE.currentSheet;
+  document.getElementById('tableTitle').textContent = STATE.currentSheet
+    ? 'Matriz de Tabulación — Pestaña: ' + STATE.currentSheet
+    : 'Matriz de Tabulación';
   document.getElementById('tableSubtitle').textContent = isAdmin
     ? 'Vista de solo consulta. Mostrando ' + STATE.filteredRows.length + ' de ' + STATE.rawRows.length + ' instituciones.'
     : 'Institución asociada al CODDANE ' + STATE.user.coddane + '. Diligencie únicamente las columnas resaltadas.';
@@ -509,6 +560,257 @@ function renderTotalsFooter() {
 }
 
 /* ============================================================================
+ * CRUD ADMINISTRADOR: USUARIOS E INSTITUCIONES
+ * ============================================================================ */
+
+async function openCrudModal(tableKey) {
+  if (!STATE.user || STATE.user.role !== 'ADMINISTRADOR') return;
+
+  STATE.crud.table = tableKey;
+  STATE.crud.editingRowNumber = null;
+  document.getElementById('crudSearchInput').value = '';
+  hideCrudForm();
+
+  const isUsers = tableKey === 'usuarios';
+  document.getElementById('crudModalTitle').textContent = isUsers ? 'Gestión de Usuarios' : 'Gestión de Instituciones';
+  document.getElementById('crudModalSubtitle').textContent = isUsers
+    ? 'Consulte, cree, modifique o elimine registros de la pestaña Usuarios.'
+    : 'Consulte, cree, modifique o elimine registros de la pestaña Instituciones.';
+
+  document.getElementById('crudModal').classList.remove('hidden');
+  await loadCrudRecords(tableKey);
+}
+
+function closeCrudModal() {
+  const modal = document.getElementById('crudModal');
+  if (modal) modal.classList.add('hidden');
+  hideCrudForm();
+}
+
+async function loadCrudRecords(tableKey) {
+  if (!tableKey) return;
+  try {
+    const label = tableKey === 'usuarios' ? 'Usuarios' : 'Instituciones';
+    const res = await apiCall({
+      action: 'getCrudRecords',
+      token: STATE.token,
+      table: tableKey
+    }, 'Cargando pestaña ' + label + '...');
+
+    STATE.crud.sheetName = res.sheetName || label;
+    STATE.crud.headers = res.headers || [];
+    STATE.crud.rows = res.rows || [];
+    applyCrudFilterAndRender();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+function applyCrudFilterAndRender() {
+  const q = normalizeClientText(document.getElementById('crudSearchInput').value);
+
+  if (!q) {
+    STATE.crud.filteredRows = STATE.crud.rows.slice();
+  } else {
+    STATE.crud.filteredRows = STATE.crud.rows.filter(r =>
+      r.values.some(val => normalizeClientText(val).includes(q))
+    );
+  }
+
+  renderCrudTable();
+}
+
+function renderCrudTable() {
+  const thead = document.getElementById('crudTableHead');
+  const tbody = document.getElementById('crudTableBody');
+  const countText = document.getElementById('crudCountText');
+  const headers = STATE.crud.headers;
+  const rows = STATE.crud.filteredRows;
+
+  countText.textContent = `${rows.length} de ${STATE.crud.rows.length} registros`;
+
+  thead.innerHTML = `
+    <tr>
+      ${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}
+      <th style="text-align:center;">Acciones</th>
+    </tr>
+  `;
+
+  tbody.innerHTML = '';
+
+  if (rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="${headers.length + 1}" style="padding:20px;text-align:center;color:#6e7c7c;">No se encontraron registros.</td></tr>`;
+    return;
+  }
+
+  rows.forEach(rowObj => {
+    const tr = document.createElement('tr');
+    const cellsHtml = headers.map((_, idx) => {
+      const val = rowObj.values[idx] !== undefined ? rowObj.values[idx] : '';
+      return `<td>${escapeHtml(val)}</td>`;
+    }).join('');
+
+    tr.innerHTML = `
+      ${cellsHtml}
+      <td class="crud-actions-cell">
+        <div class="crud-actions-group">
+          <button type="button" class="btn btn-primary btn-xs btn-crud-edit">Editar</button>
+          <button type="button" class="btn btn-danger btn-xs btn-crud-delete">Eliminar</button>
+        </div>
+      </td>
+    `;
+
+    tr.querySelector('.btn-crud-edit').addEventListener('click', () => openCrudForm(rowObj));
+    tr.querySelector('.btn-crud-delete').addEventListener('click', () => onCrudDelete(rowObj));
+
+    tbody.appendChild(tr);
+  });
+}
+
+function openCrudForm(rowObj) {
+  const panel = document.getElementById('crudFormPanel');
+  const title = document.getElementById('crudFormTitle');
+  const fieldsContainer = document.getElementById('crudFormFields');
+  const saveBtn = document.getElementById('btnCrudSave');
+
+  STATE.crud.editingRowNumber = rowObj ? rowObj.rowNumber : null;
+  title.textContent = rowObj
+    ? 'Modificar Registro (Fila ' + rowObj.rowNumber + ') — ' + STATE.crud.sheetName
+    : 'Nuevo Registro — ' + STATE.crud.sheetName;
+  saveBtn.textContent = rowObj ? 'Guardar Cambios' : 'Crear Registro';
+
+  fieldsContainer.innerHTML = '';
+
+  STATE.crud.headers.forEach((headerName, idx) => {
+    const currentVal = rowObj && rowObj.values[idx] !== undefined ? String(rowObj.values[idx]) : '';
+    const norm = normalizeClientText(headerName);
+
+    const group = document.createElement('div');
+    group.className = 'form-group';
+    group.style.marginBottom = '0';
+
+    const label = document.createElement('label');
+    const inputId = 'crudField_' + idx;
+    label.setAttribute('for', inputId);
+    label.textContent = headerName;
+    group.appendChild(label);
+
+    const isRequired =
+      (STATE.crud.table === 'usuarios' && /(nombre usuario|usuario|username|clave|contrasena|password)/.test(norm)) ||
+      (STATE.crud.table === 'instituciones' && /(coddane|codigo dane|cod dane|doddane|dane|institucion)/.test(norm));
+
+    if (STATE.crud.table === 'usuarios' && /(^rol$|^perfil$|^tipo$)/.test(norm)) {
+      const sel = document.createElement('select');
+      sel.id = inputId;
+      sel.dataset.index = idx;
+      const options = ['OPERADOR', 'ADMINISTRADOR'];
+      if (currentVal && !options.includes(currentVal.toUpperCase())) {
+        options.push(currentVal);
+      }
+      options.forEach(optVal => {
+        const opt = document.createElement('option');
+        opt.value = optVal;
+        opt.textContent = optVal;
+        if (currentVal.toUpperCase() === optVal.toUpperCase()) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      group.appendChild(sel);
+    } else {
+      const inp = document.createElement('input');
+      inp.id = inputId;
+      inp.dataset.index = idx;
+      inp.type = /(correo|email|e-mail)/.test(norm) ? 'email' : 'text';
+      inp.value = currentVal;
+      inp.placeholder = 'Ingrese ' + headerName;
+      if (isRequired) inp.required = true;
+      group.appendChild(inp);
+    }
+
+    fieldsContainer.appendChild(group);
+  });
+
+  panel.classList.remove('hidden');
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  const firstInput = fieldsContainer.querySelector('input, select');
+  if (firstInput) firstInput.focus();
+}
+
+function hideCrudForm() {
+  STATE.crud.editingRowNumber = null;
+  const panel = document.getElementById('crudFormPanel');
+  if (panel) panel.classList.add('hidden');
+  const fieldsContainer = document.getElementById('crudFormFields');
+  if (fieldsContainer) fieldsContainer.innerHTML = '';
+}
+
+async function onCrudFormSubmit(e) {
+  e.preventDefault();
+  const inputs = Array.from(document.querySelectorAll('#crudFormFields input, #crudFormFields select'));
+  const values = inputs.map(el => el.value.trim());
+  const isEdit = STATE.crud.editingRowNumber !== null;
+
+  try {
+    const payload = {
+      action: isEdit ? 'updateCrudRecord' : 'createCrudRecord',
+      token: STATE.token,
+      table: STATE.crud.table,
+      values: values
+    };
+    if (isEdit) {
+      payload.rowNumber = STATE.crud.editingRowNumber;
+    }
+
+    const res = await apiCall(
+      payload,
+      isEdit ? 'Actualizando registro...' : 'Creando registro...'
+    );
+
+    STATE.crud.headers = res.headers || STATE.crud.headers;
+    STATE.crud.rows = res.rows || [];
+    hideCrudForm();
+    applyCrudFilterAndRender();
+    showToast(res.message || 'Operación completada.', 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function onCrudDelete(rowObj) {
+  const preview = rowObj.values
+    .filter(v => String(v || '').trim() !== '')
+    .slice(0, 3)
+    .join(' · ');
+
+  const confirmed = window.confirm(
+    '¿Confirma que desea eliminar este registro de "' + STATE.crud.sheetName + '"?\n\n' +
+    (preview || 'Fila ' + rowObj.rowNumber) + '\n\n' +
+    'Esta acción eliminará la fila permanentemente de la hoja de cálculo.'
+  );
+  if (!confirmed) return;
+
+  try {
+    const res = await apiCall({
+      action: 'deleteCrudRecord',
+      token: STATE.token,
+      table: STATE.crud.table,
+      rowNumber: rowObj.rowNumber
+    }, 'Eliminando registro...');
+
+    if (STATE.crud.editingRowNumber === rowObj.rowNumber) {
+      hideCrudForm();
+    }
+
+    STATE.crud.headers = res.headers || STATE.crud.headers;
+    STATE.crud.rows = res.rows || [];
+    applyCrudFilterAndRender();
+    showToast(res.message || 'Registro eliminado.', 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+/* ============================================================================
  * EXPORTACIÓN A EXCEL (Reporte.xlsx)
  * ============================================================================ */
 
@@ -569,7 +871,6 @@ function exportToExcel() {
     return rowArr;
   });
 
-  // Fila de totales consolidados al final del archivo
   const totalRow = ['TOTAL CONSOLIDADO', '', '', ''];
   if (isAdmin) totalRow.push('', '');
   totalRow.push(
@@ -595,7 +896,6 @@ function exportToExcel() {
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet(sheetData);
 
-  // Ajuste de anchos de columna para mejor lectura en Excel
   ws['!cols'] = headers.map((h, i) => {
     if (i === 3) return { wch: 42 };
     if (i === 2) return { wch: 20 };
@@ -700,7 +1000,7 @@ function computeAggregates(rows) {
 
 function updateDashboardRealtime() {
   const agg = computeAggregates(STATE.filteredRows);
-  const isAdmin = STATE.user.role === 'ADMINISTRADOR';
+  const isAdmin = STATE.user && STATE.user.role === 'ADMINISTRADOR';
 
   document.getElementById('kpi1Value').textContent = `${agg.ieSi} / ${agg.totalIE}`;
   document.getElementById('kpi1Sub').textContent = `${formatPct(agg.pctReporte)} reportaron (${agg.ieNo} pendientes)`;
@@ -839,6 +1139,15 @@ function showToast(message, type = 'info') {
   setTimeout(() => div.remove(), 4500);
 }
 
+function normalizeClientText(val) {
+  return String(val === null || val === undefined ? '' : val)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function formatInt(val) {
   if (val === null || val === undefined || isNaN(val)) return '—';
   return Number(val).toLocaleString('es-CO');
@@ -854,8 +1163,10 @@ function valueOrEmpty(val) {
 }
 
 function escapeHtml(text) {
-  return String(text || '')
+  return String(text === null || text === undefined ? '' : text)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
