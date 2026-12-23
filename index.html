@@ -7,6 +7,7 @@
   <link rel="icon" type="image/png" href="./icono.png" />
   <link rel="stylesheet" href="./styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
   <!-- LOADER GLOBAL -->
@@ -46,7 +47,7 @@
         </div>
       </form>
 
-      <!-- Formulario Recuperación Paso 1 (Solicitar código al correo) -->
+      <!-- Formulario Recuperación Paso 1 -->
       <form id="resetStep1Form" class="auth-form hidden" autocomplete="off">
         <h2>Recuperación de Clave</h2>
         <p class="help-text">Ingrese su Nombre de Usuario o correo registrado. Enviaremos un código de verificación a su correo electrónico.</p>
@@ -60,7 +61,7 @@
         </div>
       </form>
 
-      <!-- Formulario Recuperación Paso 2 (Confirmar código y nueva clave) -->
+      <!-- Formulario Recuperación Paso 2 -->
       <form id="resetStep2Form" class="auth-form hidden" autocomplete="off">
         <h2>Establecer Nueva Clave</h2>
         <p id="resetInfoText" class="help-text"></p>
@@ -87,7 +88,6 @@
 
   <!-- ==================== APLICACIÓN PRINCIPAL ==================== -->
   <div id="appView" class="app-shell hidden">
-    <!-- BARRA SUPERIOR -->
     <header class="topbar">
       <div class="topbar-left">
         <img src="./logo.png" alt="Logo SEDCALDAS" class="topbar-logo" />
@@ -122,7 +122,6 @@
             </div>
           </div>
 
-          <!-- SOLO ADMINISTRADOR: CREAR NUEVA PESTAÑA -->
           <div id="adminCreateSheetBox" class="control-group hidden">
             <label for="newSheetNameInput">Crear nueva pestaña desde plantilla (01/01/2027)</label>
             <div class="inline-control">
@@ -230,10 +229,15 @@
             <h2 id="tableTitle">Matriz de Tabulación</h2>
             <p id="tableSubtitle" class="muted-text"></p>
           </div>
-          <div id="operatorSubmitBox" class="hidden">
-            <button type="button" id="btnSubmitOperator" class="btn btn-success">
-              Enviar y Guardar Información
+          <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+            <button type="button" id="btnExportExcel" class="btn btn-primary btn-sm">
+              Exportar Excel (Reporte.xlsx)
             </button>
+            <div id="operatorSubmitBox" class="hidden">
+              <button type="button" id="btnSubmitOperator" class="btn btn-success btn-sm">
+                Enviar y Guardar Información
+              </button>
+            </div>
           </div>
         </div>
 
