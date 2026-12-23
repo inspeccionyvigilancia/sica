@@ -131,6 +131,15 @@
           </div>
         </div>
 
+        <!-- SOLO ADMINISTRADOR: BOTONES DE GESTIÓN USUARIO E INSTITUCIONES -->
+        <div id="adminManageBox" class="admin-manage-bar hidden">
+          <span class="admin-manage-label">Administración de Registros</span>
+          <div class="admin-manage-actions">
+            <button type="button" id="btnOpenUsuarios" class="btn btn-primary btn-sm">USUARIO</button>
+            <button type="button" id="btnOpenInstituciones" class="btn btn-success btn-sm">INSTITUCIONES</button>
+          </div>
+        </div>
+
         <!-- SOLO ADMINISTRADOR: FILTROS -->
         <div id="adminFiltersBox" class="filters-grid hidden">
           <div class="control-group">
@@ -281,6 +290,59 @@
           <button type="submit" class="btn btn-primary">Guardar Nueva Clave</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL GESTIÓN CRUD (ADMINISTRADOR: USUARIOS / INSTITUCIONES) -->
+  <div id="crudModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="crudModalTitle">Gestión de Registros</h3>
+          <p id="crudModalSubtitle" class="muted-text"></p>
+        </div>
+        <button type="button" id="btnCloseCrudModal" class="btn-icon" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <div class="modal-body-scroll">
+        <!-- Barra de búsqueda y acciones -->
+        <div class="crud-toolbar">
+          <div class="crud-search-wrap">
+            <input type="text" id="crudSearchInput" placeholder="Consultar / buscar en todos los campos..." />
+          </div>
+          <div class="crud-toolbar-actions">
+            <span id="crudCountText" class="crud-count">0 registros</span>
+            <button type="button" id="btnCrudRefresh" class="btn btn-secondary btn-sm">Actualizar</button>
+            <button type="button" id="btnCrudNew" class="btn btn-success btn-sm">+ Nuevo Registro</button>
+          </div>
+        </div>
+
+        <!-- Formulario dinámico Crear / Modificar -->
+        <div id="crudFormPanel" class="crud-form-panel hidden">
+          <div class="crud-form-header">
+            <h4 id="crudFormTitle">Nuevo Registro</h4>
+          </div>
+          <form id="crudForm" autocomplete="off">
+            <div id="crudFormFields" class="crud-form-grid"></div>
+            <div class="crud-form-actions">
+              <button type="button" id="btnCrudCancelForm" class="btn btn-outline btn-sm">Cancelar</button>
+              <button type="submit" id="btnCrudSave" class="btn btn-primary btn-sm">Guardar Registro</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Tabla dinámica -->
+        <div class="table-responsive crud-table-wrap">
+          <table id="crudTable" class="matrix-table crud-table">
+            <thead id="crudTableHead"></thead>
+            <tbody id="crudTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-actions crud-modal-footer">
+        <button type="button" id="btnCloseCrudModalFooter" class="btn btn-outline btn-sm">Cerrar</button>
+      </div>
     </div>
   </div>
 
