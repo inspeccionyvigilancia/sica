@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEDCALDAS | Sistema de Reporte Cese de Actividades</title>
+  <link rel="icon" type="image/png" href="./icono.png" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- LOADER GLOBAL -->
+  <div id="globalLoader" class="loader-overlay hidden" aria-hidden="true">
+    <div class="loader-card">
+      <div class="spinner"></div>
+      <p id="loaderText">Procesando solicitud...</p>
+    </div>
+  </div>
+
+  <!-- NOTIFICACIONES TOAST -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- ==================== VISTA DE INICIO DE SESIÓN ==================== -->
+  <main id="authView" class="auth-shell">
+    <section class="auth-card">
+      <div class="auth-brand">
+        <img src="./logo.png" alt="Logo Secretaría de Educación de Caldas" class="auth-logo" />
+        <div class="brand-divider"></div>
+        <h1>Sistema de Cese de Actividades</h1>
+        <p class="auth-subtitle">Unidad de Inspección y Vigilancia · SEDCALDAS</p>
+      </div>
+
+      <!-- Formulario Login -->
+      <form id="loginForm" class="auth-form" autocomplete="off">
+        <div class="form-group">
+          <label for="loginUsername">Nombre de Usuario</label>
+          <input type="text" id="loginUsername" required placeholder="Ingrese su NOMBRE USUARIO" />
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Clave</label>
+          <input type="password" id="loginPassword" required placeholder="Ingrese su CLAVE" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Iniciar Sesión</button>
+        <div class="auth-links">
+          <button type="button" id="btnShowReset" class="btn-link">¿Olvidó su clave o desea cambiarla?</button>
+        </div>
+      </form>
+
+      <!-- Formulario Recuperación Paso 1 (Solicitar código al correo) -->
+      <form id="resetStep1Form" class="auth-form hidden" autocomplete="off">
+        <h2>Recuperación de Clave</h2>
+        <p class="help-text">Ingrese su Nombre de Usuario o correo registrado. Enviaremos un código de verificación a su correo electrónico.</p>
+        <div class="form-group">
+          <label for="resetIdentifier">Usuario o Correo Electrónico</label>
+          <input type="text" id="resetIdentifier" required placeholder="Ej: ie.viboral o correo@institucion.edu.co" />
+        </div>
+        <button type="submit" class="btn btn-success btn-block">Enviar Código al Correo</button>
+        <div class="auth-links">
+          <button type="button" class="btn-link btnBackToLogin">Volver al inicio de sesión</button>
+        </div>
+      </form>
+
+      <!-- Formulario Recuperación Paso 2 (Confirmar código y nueva clave) -->
+      <form id="resetStep2Form" class="auth-form hidden" autocomplete="off">
+        <h2>Establecer Nueva Clave</h2>
+        <p id="resetInfoText" class="help-text"></p>
+        <input type="hidden" id="resetUsernameHidden" />
+        <div class="form-group">
+          <label for="resetCode">Código de Verificación (6 dígitos)</label>
+          <input type="text" id="resetCode" maxlength="6" required placeholder="000000" />
+        </div>
+        <div class="form-group">
+          <label for="resetNewPassword">Nueva Clave</label>
+          <input type="password" id="resetNewPassword" minlength="4" required placeholder="Mínimo 4 caracteres" />
+        </div>
+        <div class="form-group">
+          <label for="resetConfirmPassword">Confirmar Nueva Clave</label>
+          <input type="password" id="resetConfirmPassword" minlength="4" required placeholder="Repita la nueva clave" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Actualizar Clave</button>
+        <div class="auth-links">
+          <button type="button" class="btn-link btnBackToLogin">Cancelar</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- ==================== APLICACIÓN PRINCIPAL ==================== -->
+  <div id="appView" class="app-shell hidden">
+    <!-- BARRA SUPERIOR -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <img src="./logo.png" alt="Logo SEDCALDAS" class="topbar-logo" />
+        <div class="topbar-titles">
+          <h1>Cumplimiento Jornada Laboral y Académica</h1>
+          <span>Cese de Actividades · Unidad de Inspección y Vigilancia</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="user-badge">
+          <img src="./icono.png" alt="Icono" class="badge-icon" />
+          <div class="user-meta">
+            <strong id="headerUserName">Usuario</strong>
+            <small id="headerUserRole">ROL · CODDANE</small>
+          </div>
+        </div>
+        <button type="button" id="btnOpenChangePass" class="btn btn-outline-light btn-sm">Cambiar Clave</button>
+        <button type="button" id="btnLogout" class="btn btn-warning btn-sm">Salir</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- BARRA DE CONTROL Y PESTAÑAS -->
+      <section class="card control-panel">
+        <div class="control-row">
+          <div class="control-group">
+            <label for="sheetSelector">Pestaña / Fecha de Reporte</label>
+            <div class="inline-control">
+              <select id="sheetSelector" aria-label="Seleccionar pestaña"></select>
+              <button type="button" id="btnRefreshData" class="btn btn-secondary btn-sm">Actualizar</button>
+            </div>
+          </div>
+
+          <!-- SOLO ADMINISTRADOR: CREAR NUEVA PESTAÑA -->
+          <div id="adminCreateSheetBox" class="control-group hidden">
+            <label for="newSheetNameInput">Crear nueva pestaña desde plantilla (01/01/2027)</label>
+            <div class="inline-control">
+              <input type="text" id="newSheetNameInput" placeholder="Ej: 22/12/2026" />
+              <button type="button" id="btnCreateSheet" class="btn btn-success btn-sm">+ Crear Pestaña</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SOLO ADMINISTRADOR: FILTROS -->
+        <div id="adminFiltersBox" class="filters-grid hidden">
+          <div class="control-group">
+            <label for="filterCoddane">Filtrar por CODDANE</label>
+            <input type="text" id="filterCoddane" placeholder="Buscar CODDANE..." />
+          </div>
+          <div class="control-group">
+            <label for="filterMunicipio">Filtrar por Municipio</label>
+            <select id="filterMunicipio">
+              <option value="">Todos los municipios</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label for="filterInstitucion">Filtrar por Institución Educativa</label>
+            <input type="text" id="filterInstitucion" placeholder="Buscar institución..." />
+          </div>
+          <div class="control-group filter-actions">
+            <button type="button" id="btnClearFilters" class="btn btn-outline btn-sm">Limpiar Filtros</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TARJETAS KPI EN TIEMPO REAL -->
+      <section class="kpi-grid">
+        <article class="kpi-card kpi-blue" id="kpiReportCard">
+          <span class="kpi-label" id="kpi1Label">IE que Reportaron</span>
+          <strong class="kpi-value" id="kpi1Value">0 / 0</strong>
+          <small class="kpi-sub" id="kpi1Sub">0.0% de cobertura</small>
+        </article>
+
+        <article class="kpi-card kpi-green">
+          <span class="kpi-label">Cumplimiento Jornada Laboral (Docentes)</span>
+          <strong class="kpi-value" id="kpi2Value">0.0%</strong>
+          <small class="kpi-sub" id="kpi2Sub">0 SÍ / 0 Total Docentes</small>
+        </article>
+
+        <article class="kpi-card kpi-yellow">
+          <span class="kpi-label">Cumplimiento Jornada Académica (Estudiantes)</span>
+          <strong class="kpi-value" id="kpi3Value">0.0%</strong>
+          <small class="kpi-sub" id="kpi3Sub">0 SÍ / 0 Total Estudiantes</small>
+        </article>
+
+        <article class="kpi-card kpi-gray">
+          <span class="kpi-label">Ausentismo / Cese Registrado</span>
+          <strong class="kpi-value" id="kpi4Value">0 Doc. · 0 Est.</strong>
+          <small class="kpi-sub" id="kpi4Sub">No cumplieron jornada</small>
+        </article>
+      </section>
+
+      <!-- GRÁFICOS ESTADÍSTICOS EN TIEMPO REAL -->
+      <section class="charts-grid">
+        <article class="card chart-card" id="chartReportCard">
+          <div class="card-header">
+            <h3>Estado de Reporte (IE Sí vs No Reportaron)</h3>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="chartReporteIE"></canvas>
+          </div>
+        </article>
+
+        <article class="card chart-card">
+          <div class="card-header">
+            <h3>Jornada Laboral Docentes</h3>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="chartDocentes"></canvas>
+          </div>
+        </article>
+
+        <article class="card chart-card">
+          <div class="card-header">
+            <h3>Jornada Académica Estudiantes</h3>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="chartEstudiantes"></canvas>
+          </div>
+        </article>
+
+        <article class="card chart-card chart-wide" id="chartMunicipiosCard">
+          <div class="card-header">
+            <h3>% Cumplimiento Laboral y Académico por Municipio</h3>
+          </div>
+          <div class="chart-wrapper chart-wrapper-tall">
+            <canvas id="chartMunicipios"></canvas>
+          </div>
+        </article>
+      </section>
+
+      <!-- BANNER DE ESTADO DEL OPERADOR -->
+      <section id="operatorStatusBanner" class="status-banner hidden"></section>
+
+      <!-- TABLA IDÉNTICA A LA HOJA DE CÁLCULO -->
+      <section class="card table-card">
+        <div class="card-header table-header">
+          <div>
+            <h2 id="tableTitle">Matriz de Tabulación</h2>
+            <p id="tableSubtitle" class="muted-text"></p>
+          </div>
+          <div id="operatorSubmitBox" class="hidden">
+            <button type="button" id="btnSubmitOperator" class="btn btn-success">
+              Enviar y Guardar Información
+            </button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table id="dataTable" class="matrix-table">
+            <thead id="tableHead"></thead>
+            <tbody id="tableBody"></tbody>
+            <tfoot id="tableFoot"></tfoot>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>Secretaría de Educación de Caldas · Unidad de Inspección y Vigilancia · Sistema Cese de Actividades</p>
+    </footer>
+  </div>
+
+  <!-- MODAL CAMBIO DE CLAVE -->
+  <div id="changePassModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Cambiar Clave de Acceso</h3>
+        <button type="button" id="btnCloseChangePass" class="btn-icon" aria-label="Cerrar">&times;</button>
+      </div>
+      <form id="changePassForm" class="auth-form">
+        <div class="form-group">
+          <label for="currentPassword">Clave Actual</label>
+          <input type="password" id="currentPassword" required />
+        </div>
+        <div class="form-group">
+          <label for="newPasswordModal">Nueva Clave</label>
+          <input type="password" id="newPasswordModal" minlength="4" required />
+        </div>
+        <div class="form-group">
+          <label for="confirmPasswordModal">Confirmar Nueva Clave</label>
+          <input type="password" id="confirmPasswordModal" minlength="4" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btnCancelChangePass" class="btn btn-outline">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Nueva Clave</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
