@@ -1,351 +1,848 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SEDCALDAS | Sistema de Reporte Cese de Actividades</title>
-  <link rel="icon" type="image/png" href="./icono.png" />
-  <link rel="stylesheet" href="./styles.css" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-</head>
-<body>
-  <!-- LOADER GLOBAL -->
-  <div id="globalLoader" class="loader-overlay hidden" aria-hidden="true">
-    <div class="loader-card">
-      <div class="spinner"></div>
-      <p id="loaderText">Procesando solicitud...</p>
-    </div>
-  </div>
+/* ============================================================================
+   SEDCALDAS - Sistema Cese de Actividades
+   Paleta oficial extraída de color.png:
+   Azul: #094062 | Verde: #05B700 (#006B39) | Amarillo: #F9C900 | Gris: #6E7C7C
+   ============================================================================ */
 
-  <!-- NOTIFICACIONES TOAST -->
-  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+:root {
+  --brand-blue: #094062;
+  --brand-blue-dark: #062d46;
+  --brand-green: #05b700;
+  --brand-green-dark: #006b39;
+  --brand-yellow: #f9c900;
+  --brand-gray: #6e7c7c;
+  --bg-page: #f2f5f7;
+  --bg-card: #ffffff;
+  --border-color: #dce3e8;
+  --text-main: #1b2a35;
+  --text-muted: #5d6d78;
+  --editable-bg: #fff8dc;
+  --editable-border: #e5b800;
+  --formula-bg: #edf3f7;
+  --danger: #c62828;
+  --danger-dark: #9e1f1f;
+  --radius: 12px;
+  --shadow: 0 4px 16px rgba(9, 64, 98, 0.08);
+}
 
-  <!-- ==================== VISTA DE INICIO DE SESIÓN ==================== -->
-  <main id="authView" class="auth-shell">
-    <section class="auth-card">
-      <div class="auth-brand">
-        <img src="./logo.png" alt="Logo Secretaría de Educación de Caldas" class="auth-logo" />
-        <div class="brand-divider"></div>
-        <h1>Sistema de Cese de Actividades</h1>
-        <p class="auth-subtitle">Unidad de Inspección y Vigilancia · SEDCALDAS</p>
-      </div>
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
 
-      <!-- Formulario Login -->
-      <form id="loginForm" class="auth-form" autocomplete="off">
-        <div class="form-group">
-          <label for="loginUsername">Nombre de Usuario</label>
-          <input type="text" id="loginUsername" required placeholder="Ingrese su NOMBRE USUARIO" />
-        </div>
-        <div class="form-group">
-          <label for="loginPassword">Clave</label>
-          <input type="password" id="loginPassword" required placeholder="Ingrese su CLAVE" />
-        </div>
-        <button type="submit" class="btn btn-primary btn-block">Iniciar Sesión</button>
-        <div class="auth-links">
-          <button type="button" id="btnShowReset" class="btn-link">¿Olvidó su clave o desea cambiarla?</button>
-        </div>
-      </form>
+body {
+  font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  line-height: 1.45;
+  min-height: 100vh;
+}
 
-      <!-- Formulario Recuperación Paso 1 -->
-      <form id="resetStep1Form" class="auth-form hidden" autocomplete="off">
-        <h2>Recuperación de Clave</h2>
-        <p class="help-text">Ingrese su Nombre de Usuario o correo registrado. Enviaremos un código de verificación a su correo electrónico.</p>
-        <div class="form-group">
-          <label for="resetIdentifier">Usuario o Correo Electrónico</label>
-          <input type="text" id="resetIdentifier" required placeholder="Ej: ie.viboral o correo@institucion.edu.co" />
-        </div>
-        <button type="submit" class="btn btn-success btn-block">Enviar Código al Correo</button>
-        <div class="auth-links">
-          <button type="button" class="btn-link btnBackToLogin">Volver al inicio de sesión</button>
-        </div>
-      </form>
+.hidden {
+  display: none !important;
+}
 
-      <!-- Formulario Recuperación Paso 2 -->
-      <form id="resetStep2Form" class="auth-form hidden" autocomplete="off">
-        <h2>Establecer Nueva Clave</h2>
-        <p id="resetInfoText" class="help-text"></p>
-        <input type="hidden" id="resetUsernameHidden" />
-        <div class="form-group">
-          <label for="resetCode">Código de Verificación (6 dígitos)</label>
-          <input type="text" id="resetCode" maxlength="6" required placeholder="000000" />
-        </div>
-        <div class="form-group">
-          <label for="resetNewPassword">Nueva Clave</label>
-          <input type="password" id="resetNewPassword" minlength="4" required placeholder="Mínimo 4 caracteres" />
-        </div>
-        <div class="form-group">
-          <label for="resetConfirmPassword">Confirmar Nueva Clave</label>
-          <input type="password" id="resetConfirmPassword" minlength="4" required placeholder="Repita la nueva clave" />
-        </div>
-        <button type="submit" class="btn btn-primary btn-block">Actualizar Clave</button>
-        <div class="auth-links">
-          <button type="button" class="btn-link btnBackToLogin">Cancelar</button>
-        </div>
-      </form>
-    </section>
-  </main>
+/* ==================== LOADER Y TOASTS ==================== */
 
-  <!-- ==================== APLICACIÓN PRINCIPAL ==================== -->
-  <div id="appView" class="app-shell hidden">
-    <header class="topbar">
-      <div class="topbar-left">
-        <img src="./logo.png" alt="Logo SEDCALDAS" class="topbar-logo" />
-        <div class="topbar-titles">
-          <h1>Cumplimiento Jornada Laboral y Académica</h1>
-          <span>Cese de Actividades · Unidad de Inspección y Vigilancia</span>
-        </div>
-      </div>
+.loader-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(9, 64, 98, 0.45);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
 
-      <div class="topbar-right">
-        <div class="user-badge">
-          <img src="./icono.png" alt="Icono" class="badge-icon" />
-          <div class="user-meta">
-            <strong id="headerUserName">Usuario</strong>
-            <small id="headerUserRole">ROL · CODDANE</small>
-          </div>
-        </div>
-        <button type="button" id="btnOpenChangePass" class="btn btn-outline-light btn-sm">Cambiar Clave</button>
-        <button type="button" id="btnLogout" class="btn btn-warning btn-sm">Salir</button>
-      </div>
-    </header>
+.loader-card {
+  background: var(--bg-card);
+  padding: 24px 32px;
+  border-radius: var(--radius);
+  text-align: center;
+  box-shadow: var(--shadow);
+  min-width: 240px;
+}
 
-    <main class="container">
-      <!-- BARRA DE CONTROL Y PESTAÑAS -->
-      <section class="card control-panel">
-        <div class="control-row">
-          <div class="control-group">
-            <label for="sheetSelector">Pestaña / Fecha de Reporte</label>
-            <div class="inline-control">
-              <select id="sheetSelector" aria-label="Seleccionar pestaña"></select>
-              <button type="button" id="btnRefreshData" class="btn btn-secondary btn-sm">Actualizar</button>
-            </div>
-          </div>
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid #dce3e8;
+  border-top-color: var(--brand-blue);
+  border-right-color: var(--brand-green);
+  border-radius: 50%;
+  margin: 0 auto 12px;
+  animation: spin 0.8s linear infinite;
+}
 
-          <div id="adminCreateSheetBox" class="control-group hidden">
-            <label for="newSheetNameInput">Crear nueva pestaña desde plantilla (01/01/2027)</label>
-            <div class="inline-control">
-              <input type="text" id="newSheetNameInput" placeholder="Ej: 22/12/2026" />
-              <button type="button" id="btnCreateSheet" class="btn btn-success btn-sm">+ Crear Pestaña</button>
-            </div>
-          </div>
-        </div>
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
 
-        <!-- SOLO ADMINISTRADOR: BOTONES DE GESTIÓN USUARIO E INSTITUCIONES -->
-        <div id="adminManageBox" class="admin-manage-bar hidden">
-          <span class="admin-manage-label">Administración de Registros</span>
-          <div class="admin-manage-actions">
-            <button type="button" id="btnOpenUsuarios" class="btn btn-primary btn-sm">USUARIO</button>
-            <button type="button" id="btnOpenInstituciones" class="btn btn-success btn-sm">INSTITUCIONES</button>
-          </div>
-        </div>
+.toast-container {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 360px;
+}
 
-        <!-- SOLO ADMINISTRADOR: FILTROS -->
-        <div id="adminFiltersBox" class="filters-grid hidden">
-          <div class="control-group">
-            <label for="filterCoddane">Filtrar por CODDANE</label>
-            <input type="text" id="filterCoddane" placeholder="Buscar CODDANE..." />
-          </div>
-          <div class="control-group">
-            <label for="filterMunicipio">Filtrar por Municipio</label>
-            <select id="filterMunicipio">
-              <option value="">Todos los municipios</option>
-            </select>
-          </div>
-          <div class="control-group">
-            <label for="filterInstitucion">Filtrar por Institución Educativa</label>
-            <input type="text" id="filterInstitucion" placeholder="Buscar institución..." />
-          </div>
-          <div class="control-group filter-actions">
-            <button type="button" id="btnClearFilters" class="btn btn-outline btn-sm">Limpiar Filtros</button>
-          </div>
-        </div>
-      </section>
+.toast {
+  padding: 13px 16px;
+  border-radius: 10px;
+  color: #ffffff;
+  font-size: 0.92rem;
+  font-weight: 500;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18);
+  animation: fadeIn 0.25s ease;
+}
 
-      <!-- TARJETAS KPI EN TIEMPO REAL -->
-      <section class="kpi-grid">
-        <article class="kpi-card kpi-blue" id="kpiReportCard">
-          <span class="kpi-label" id="kpi1Label">IE que Reportaron</span>
-          <strong class="kpi-value" id="kpi1Value">0 / 0</strong>
-          <small class="kpi-sub" id="kpi1Sub">0.0% de cobertura</small>
-        </article>
+.toast-success { background: var(--brand-green-dark); border-left: 5px solid var(--brand-yellow); }
+.toast-error   { background: var(--danger); border-left: 5px solid #ff8a80; }
+.toast-info    { background: var(--brand-blue); border-left: 5px solid var(--brand-yellow); }
 
-        <article class="kpi-card kpi-green">
-          <span class="kpi-label">Cumplimiento Jornada Laboral (Docentes)</span>
-          <strong class="kpi-value" id="kpi2Value">0.0%</strong>
-          <small class="kpi-sub" id="kpi2Sub">0 SÍ / 0 Total Docentes</small>
-        </article>
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 
-        <article class="kpi-card kpi-yellow">
-          <span class="kpi-label">Cumplimiento Jornada Académica (Estudiantes)</span>
-          <strong class="kpi-value" id="kpi3Value">0.0%</strong>
-          <small class="kpi-sub" id="kpi3Sub">0 SÍ / 0 Total Estudiantes</small>
-        </article>
+/* ==================== AUTENTICACIÓN ==================== */
 
-        <article class="kpi-card kpi-gray">
-          <span class="kpi-label">Ausentismo / Cese Registrado</span>
-          <strong class="kpi-value" id="kpi4Value">0 Doc. · 0 Est.</strong>
-          <small class="kpi-sub" id="kpi4Sub">No cumplieron jornada</small>
-        </article>
-      </section>
+.auth-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: linear-gradient(135deg, var(--brand-blue) 0%, #0d5a8a 60%, var(--brand-green-dark) 100%);
+}
 
-      <!-- GRÁFICOS ESTADÍSTICOS EN TIEMPO REAL -->
-      <section class="charts-grid">
-        <article class="card chart-card" id="chartReportCard">
-          <div class="card-header">
-            <h3>Estado de Reporte (IE Sí vs No Reportaron)</h3>
-          </div>
-          <div class="chart-wrapper">
-            <canvas id="chartReporteIE"></canvas>
-          </div>
-        </article>
+.auth-card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--bg-card);
+  border-radius: 16px;
+  padding: 32px 28px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
+  border-top: 6px solid var(--brand-yellow);
+}
 
-        <article class="card chart-card">
-          <div class="card-header">
-            <h3>Jornada Laboral Docentes</h3>
-          </div>
-          <div class="chart-wrapper">
-            <canvas id="chartDocentes"></canvas>
-          </div>
-        </article>
+.auth-brand {
+  text-align: center;
+  margin-bottom: 24px;
+}
 
-        <article class="card chart-card">
-          <div class="card-header">
-            <h3>Jornada Académica Estudiantes</h3>
-          </div>
-          <div class="chart-wrapper">
-            <canvas id="chartEstudiantes"></canvas>
-          </div>
-        </article>
+.auth-logo {
+  max-width: 280px;
+  width: 100%;
+  height: auto;
+  margin-bottom: 12px;
+}
 
-        <article class="card chart-card chart-wide" id="chartMunicipiosCard">
-          <div class="card-header">
-            <h3>% Cumplimiento Laboral y Académico por Municipio</h3>
-          </div>
-          <div class="chart-wrapper chart-wrapper-tall">
-            <canvas id="chartMunicipios"></canvas>
-          </div>
-        </article>
-      </section>
+.brand-divider {
+  height: 4px;
+  width: 80px;
+  margin: 0 auto 14px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--brand-blue), var(--brand-green), var(--brand-yellow));
+}
 
-      <!-- BANNER DE ESTADO DEL OPERADOR -->
-      <section id="operatorStatusBanner" class="status-banner hidden"></section>
+.auth-brand h1 {
+  font-size: 1.35rem;
+  color: var(--brand-blue);
+}
 
-      <!-- TABLA IDÉNTICA A LA HOJA DE CÁLCULO -->
-      <section class="card table-card">
-        <div class="card-header table-header">
-          <div>
-            <h2 id="tableTitle">Matriz de Tabulación</h2>
-            <p id="tableSubtitle" class="muted-text"></p>
-          </div>
-          <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-            <button type="button" id="btnExportExcel" class="btn btn-primary btn-sm">
-              Exportar Excel (Reporte.xlsx)
-            </button>
-            <div id="operatorSubmitBox" class="hidden">
-              <button type="button" id="btnSubmitOperator" class="btn btn-success btn-sm">
-                Enviar y Guardar Información
-              </button>
-            </div>
-          </div>
-        </div>
+.auth-subtitle {
+  font-size: 0.88rem;
+  color: var(--brand-gray);
+  margin-top: 4px;
+}
 
-        <div class="table-responsive">
-          <table id="dataTable" class="matrix-table">
-            <thead id="tableHead"></thead>
-            <tbody id="tableBody"></tbody>
-            <tfoot id="tableFoot"></tfoot>
-          </table>
-        </div>
-      </section>
-    </main>
+.auth-form h2 {
+  font-size: 1.15rem;
+  color: var(--brand-blue);
+  margin-bottom: 8px;
+}
 
-    <footer class="footer">
-      <p>Secretaría de Educación de Caldas · Unidad de Inspección y Vigilancia · Sistema Cese de Actividades</p>
-    </footer>
-  </div>
+.help-text {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  margin-bottom: 16px;
+}
 
-  <!-- MODAL CAMBIO DE CLAVE -->
-  <div id="changePassModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3>Cambiar Clave de Acceso</h3>
-        <button type="button" id="btnCloseChangePass" class="btn-icon" aria-label="Cerrar">&times;</button>
-      </div>
-      <form id="changePassForm" class="auth-form">
-        <div class="form-group">
-          <label for="currentPassword">Clave Actual</label>
-          <input type="password" id="currentPassword" required />
-        </div>
-        <div class="form-group">
-          <label for="newPasswordModal">Nueva Clave</label>
-          <input type="password" id="newPasswordModal" minlength="4" required />
-        </div>
-        <div class="form-group">
-          <label for="confirmPasswordModal">Confirmar Nueva Clave</label>
-          <input type="password" id="confirmPasswordModal" minlength="4" required />
-        </div>
-        <div class="modal-actions">
-          <button type="button" id="btnCancelChangePass" class="btn btn-outline">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Guardar Nueva Clave</button>
-        </div>
-      </form>
-    </div>
-  </div>
+.form-group {
+  margin-bottom: 15px;
+}
 
-  <!-- MODAL GESTIÓN CRUD (ADMINISTRADOR: USUARIOS / INSTITUCIONES) -->
-  <div id="crudModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
-    <div class="modal-card modal-card-lg">
-      <div class="modal-header">
-        <div>
-          <h3 id="crudModalTitle">Gestión de Registros</h3>
-          <p id="crudModalSubtitle" class="muted-text"></p>
-        </div>
-        <button type="button" id="btnCloseCrudModal" class="btn-icon" aria-label="Cerrar">&times;</button>
-      </div>
+.form-group label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--brand-blue);
+  margin-bottom: 5px;
+}
 
-      <div class="modal-body-scroll">
-        <!-- Barra de búsqueda y acciones -->
-        <div class="crud-toolbar">
-          <div class="crud-search-wrap">
-            <input type="text" id="crudSearchInput" placeholder="Consultar / buscar en todos los campos..." />
-          </div>
-          <div class="crud-toolbar-actions">
-            <span id="crudCountText" class="crud-count">0 registros</span>
-            <button type="button" id="btnCrudRefresh" class="btn btn-secondary btn-sm">Actualizar</button>
-            <button type="button" id="btnCrudNew" class="btn btn-success btn-sm">+ Nuevo Registro</button>
-          </div>
-        </div>
+input[type="text"],
+input[type="password"],
+input[type="email"],
+input[type="number"],
+select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--border-color);
+  border-radius: 8px;
+  font-size: 0.94rem;
+  color: var(--text-main);
+  background: #ffffff;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
 
-        <!-- Formulario dinámico Crear / Modificar -->
-        <div id="crudFormPanel" class="crud-form-panel hidden">
-          <div class="crud-form-header">
-            <h4 id="crudFormTitle">Nuevo Registro</h4>
-          </div>
-          <form id="crudForm" autocomplete="off">
-            <div id="crudFormFields" class="crud-form-grid"></div>
-            <div class="crud-form-actions">
-              <button type="button" id="btnCrudCancelForm" class="btn btn-outline btn-sm">Cancelar</button>
-              <button type="submit" id="btnCrudSave" class="btn btn-primary btn-sm">Guardar Registro</button>
-            </div>
-          </form>
-        </div>
+input:focus,
+select:focus {
+  outline: none;
+  border-color: var(--brand-blue);
+  box-shadow: 0 0 0 3px rgba(9, 64, 98, 0.14);
+}
 
-        <!-- Tabla dinámica -->
-        <div class="table-responsive crud-table-wrap">
-          <table id="crudTable" class="matrix-table crud-table">
-            <thead id="crudTableHead"></thead>
-            <tbody id="crudTableBody"></tbody>
-          </table>
-        </div>
-      </div>
+.auth-links {
+  text-align: center;
+  margin-top: 14px;
+}
 
-      <div class="modal-actions crud-modal-footer">
-        <button type="button" id="btnCloseCrudModalFooter" class="btn btn-outline btn-sm">Cerrar</button>
-      </div>
-    </div>
-  </div>
+/* ==================== BOTONES ==================== */
 
-  <script src="./app.js"></script>
-</body>
-</html>
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s, background-color 0.2s, opacity 0.2s;
+  white-space: nowrap;
+}
+
+.btn:active { transform: scale(0.98); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-block { width: 100%; }
+.btn-sm { padding: 8px 13px; font-size: 0.85rem; }
+.btn-xs { padding: 5px 10px; font-size: 0.78rem; border-radius: 6px; }
+
+.btn-primary { background: var(--brand-blue); color: #ffffff; }
+.btn-primary:hover { background: var(--brand-blue-dark); }
+
+.btn-success { background: var(--brand-green-dark); color: #ffffff; }
+.btn-success:hover { background: var(--brand-green); }
+
+.btn-warning { background: var(--brand-yellow); color: var(--brand-blue-dark); }
+.btn-warning:hover { filter: brightness(0.95); }
+
+.btn-danger { background: var(--danger); color: #ffffff; }
+.btn-danger:hover { background: var(--danger-dark); }
+
+.btn-secondary { background: var(--brand-gray); color: #ffffff; }
+.btn-secondary:hover { filter: brightness(0.9); }
+
+.btn-outline { background: transparent; border: 1.5px solid var(--brand-gray); color: var(--brand-blue); }
+.btn-outline:hover { background: #eef2f5; }
+
+.btn-outline-light { background: transparent; border: 1.5px solid rgba(255, 255, 255, 0.6); color: #ffffff; }
+.btn-outline-light:hover { background: rgba(255, 255, 255, 0.14); }
+
+.btn-link {
+  background: none;
+  border: none;
+  color: var(--brand-blue);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* ==================== TOPBAR ==================== */
+
+.topbar {
+  background: var(--brand-blue);
+  color: #ffffff;
+  padding: 12px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 4px solid var(--brand-yellow);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.topbar-logo {
+  height: 44px;
+  width: auto;
+  background: #ffffff;
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+
+.topbar-titles h1 {
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+
+.topbar-titles span {
+  font-size: 0.8rem;
+  color: var(--brand-yellow);
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.user-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  padding: 6px 12px;
+  border-radius: 10px;
+}
+
+.badge-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #ffffff;
+  padding: 2px;
+}
+
+.user-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.user-meta strong { font-size: 0.88rem; }
+.user-meta small { font-size: 0.75rem; color: #dbe9f4; }
+
+/* ==================== CONTENIDO PRINCIPAL ==================== */
+
+.container {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.card {
+  background: var(--bg-card);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 18px 20px;
+  border: 1px solid var(--border-color);
+}
+
+.control-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 16px;
+}
+
+.control-group label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--brand-blue);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.inline-control {
+  display: flex;
+  gap: 8px;
+}
+
+/* Barra botones USUARIO e INSTITUCIONES */
+.admin-manage-bar {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border-color);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-manage-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--brand-blue);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.admin-manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.filters-grid {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--border-color);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.filter-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ==================== KPIs ==================== */
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.kpi-card {
+  background: var(--bg-card);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  box-shadow: var(--shadow);
+  border-left: 6px solid var(--brand-blue);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kpi-blue   { border-left-color: var(--brand-blue); }
+.kpi-green  { border-left-color: var(--brand-green); }
+.kpi-yellow { border-left-color: var(--brand-yellow); }
+.kpi-gray   { border-left-color: var(--brand-gray); }
+
+.kpi-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.kpi-value {
+  font-size: 1.55rem;
+  color: var(--brand-blue);
+  font-weight: 800;
+}
+
+.kpi-sub {
+  font-size: 0.82rem;
+  color: var(--brand-gray);
+}
+
+/* ==================== GRÁFICOS ==================== */
+
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.chart-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.chart-wide {
+  grid-column: 1 / -1;
+}
+
+.card-header {
+  margin-bottom: 12px;
+}
+
+.card-header h2,
+.card-header h3 {
+  font-size: 1rem;
+  color: var(--brand-blue);
+}
+
+.chart-wrapper {
+  position: relative;
+  height: 240px;
+  width: 100%;
+}
+
+.chart-wrapper-tall {
+  height: 280px;
+}
+
+/* ==================== BANNER DE ESTADO ==================== */
+
+.status-banner {
+  padding: 14px 18px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.93rem;
+}
+
+.status-editable {
+  background: #e8f8e8;
+  border: 1.5px solid var(--brand-green);
+  color: var(--brand-green-dark);
+}
+
+.status-locked {
+  background: #eef4f8;
+  border: 1.5px solid var(--brand-blue);
+  color: var(--brand-blue);
+}
+
+/* ==================== TABLA MATRIZ ==================== */
+
+.table-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.muted-text {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+
+.matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  min-width: 980px;
+}
+
+.matrix-table thead th {
+  background: var(--brand-blue);
+  color: #ffffff;
+  padding: 10px 8px;
+  text-align: center;
+  border: 1px solid #16557d;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.matrix-table thead th.col-editable-hdr {
+  background: var(--brand-green-dark);
+}
+
+.matrix-table thead th.col-formula-hdr {
+  background: #2f556e;
+}
+
+.matrix-table tbody td {
+  padding: 8px;
+  border: 1px solid var(--border-color);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.matrix-table tbody td.text-left {
+  text-align: left;
+  font-weight: 500;
+}
+
+.matrix-table tbody tr:nth-child(even) {
+  background: #fafcfd;
+}
+
+.matrix-table tbody tr:hover {
+  background: #f0f6fa;
+}
+
+.matrix-table td.cell-formula {
+  background: var(--formula-bg);
+  font-weight: 700;
+  color: var(--brand-blue);
+}
+
+.matrix-table td.cell-editable {
+  background: var(--editable-bg);
+}
+
+.cell-input {
+  width: 88px;
+  padding: 6px 8px !important;
+  text-align: center;
+  font-weight: 700;
+  border: 1.5px solid var(--editable-border) !important;
+  background: #ffffff !important;
+}
+
+.cell-input:disabled {
+  background: #f2f5f7 !important;
+  border-color: #cfd8de !important;
+  color: var(--text-main);
+}
+
+.badge-x {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-weight: 800;
+  font-size: 0.8rem;
+}
+
+.badge-si { background: #dff7df; color: var(--brand-green-dark); }
+.badge-no { background: #fdecea; color: var(--danger); }
+
+.matrix-table tfoot td {
+  background: #e6eff5;
+  font-weight: 800;
+  color: var(--brand-blue);
+  padding: 10px 8px;
+  border: 1px solid #c5d6e2;
+  text-align: center;
+}
+
+/* ==================== MODALES Y CRUD ADMINISTRADOR ==================== */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(9, 64, 98, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 9000;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--bg-card);
+  border-radius: var(--radius);
+  padding: 22px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
+}
+
+.modal-card-lg {
+  max-width: 1180px;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 22px;
+  border-top: 5px solid var(--brand-yellow);
+}
+
+.modal-body-scroll {
+  overflow-y: auto;
+  flex: 1 1 auto;
+  padding-right: 2px;
+}
+
+.modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  color: var(--brand-blue);
+}
+
+.btn-icon {
+  background: none;
+  border: none;
+  font-size: 1.6rem;
+  line-height: 1;
+  color: var(--brand-gray);
+  cursor: pointer;
+}
+
+.btn-icon:hover {
+  color: var(--brand-blue);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.crud-modal-footer {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+  margin-top: 12px;
+}
+
+.crud-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.crud-search-wrap {
+  flex: 1 1 280px;
+  max-width: 440px;
+}
+
+.crud-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.crud-count {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--brand-gray);
+  margin-right: 4px;
+}
+
+.crud-form-panel {
+  background: #f6f9fb;
+  border: 1.5px solid #c9d8e2;
+  border-left: 5px solid var(--brand-green);
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+.crud-form-header {
+  margin-bottom: 12px;
+}
+
+.crud-form-header h4 {
+  font-size: 0.96rem;
+  color: var(--brand-blue);
+}
+
+.crud-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.crud-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.crud-table-wrap {
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.crud-table {
+  min-width: 720px;
+}
+
+.crud-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.crud-table tbody td {
+  text-align: left;
+  padding: 7px 10px;
+}
+
+.crud-actions-cell {
+  text-align: center !important;
+  white-space: nowrap;
+}
+
+.crud-actions-group {
+  display: inline-flex;
+  gap: 6px;
+}
+
+/* ==================== FOOTER ==================== */
+
+.footer {
+  text-align: center;
+  padding: 18px;
+  font-size: 0.82rem;
+  color: var(--brand-gray);
+}
+
+/* ==================== RESPONSIVE ==================== */
+
+@media (max-width: 1024px) {
+  .charts-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .topbar {
+    padding: 12px 14px;
+  }
+  .topbar-logo {
+    height: 36px;
+  }
+  .container {
+    padding: 12px;
+  }
+  .charts-grid {
+    grid-template-columns: 1fr;
+  }
+  .inline-control {
+    flex-direction: column;
+  }
+  .admin-manage-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .admin-manage-actions {
+    width: 100%;
+  }
+  .admin-manage-actions .btn {
+    flex: 1 1 auto;
+  }
+  .crud-search-wrap {
+    max-width: 100%;
+  }
+  .crud-toolbar-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
