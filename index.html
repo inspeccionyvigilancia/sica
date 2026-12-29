@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SICA | Sistema de Reporte Cese de Actividades</title>
+  <title>SEDCALDAS | Sistema de Reporte Cese de Actividades</title>
   <link rel="icon" type="image/png" href="./icono.png" />
   <link rel="stylesheet" href="./styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
@@ -131,12 +131,22 @@
           </div>
         </div>
 
-        <!-- SOLO ADMINISTRADOR: BOTONES DE GESTIÓN USUARIO E INSTITUCIONES -->
+        <!-- SOLO OPERADOR: REGISTRO Y CONSULTA POR FECHA R.DOCENTES -->
+        <div id="operatorDocentesBox" class="admin-manage-bar hidden">
+          <span class="admin-manage-label">Registro de Docentes (R.Docentes)</span>
+          <div class="admin-manage-actions">
+            <button type="button" id="btnOpenAddDocente" class="btn btn-success btn-sm">+ Registrar Docente (R.Docentes)</button>
+            <button type="button" id="btnOpenOperatorDocentesByDate" class="btn btn-primary btn-sm">Consultar por Fecha (R.Docentes)</button>
+          </div>
+        </div>
+
+        <!-- SOLO ADMINISTRADOR: BOTONES DE GESTIÓN USUARIO, INSTITUCIONES Y R.DOCENTES -->
         <div id="adminManageBox" class="admin-manage-bar hidden">
           <span class="admin-manage-label">Administración de Registros</span>
           <div class="admin-manage-actions">
             <button type="button" id="btnOpenUsuarios" class="btn btn-primary btn-sm">USUARIO</button>
             <button type="button" id="btnOpenInstituciones" class="btn btn-success btn-sm">INSTITUCIONES</button>
+            <button type="button" id="btnOpenRDocentes" class="btn btn-warning btn-sm">R.DOCENTES</button>
           </div>
         </div>
 
@@ -293,6 +303,200 @@
     </div>
   </div>
 
+  <!-- MODAL OPERADOR: AGREGAR REGISTRO EN R.DOCENTES (DILIGENCIAMIENTO DIRECTO) -->
+  <div id="docenteModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <div>
+          <h3>Registrar Docente — R.Docentes</h3>
+          <p class="muted-text">Diligencie directamente todos los campos (incluyendo FECHA editable después de CODDANE). Una vez agregado no podrá modificarse ni eliminarse.</p>
+        </div>
+        <button type="button" id="btnCloseDocenteModal" class="btn-icon" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <form id="docenteForm" autocomplete="off">
+        <div class="crud-form-grid">
+          <div class="form-group">
+            <label for="docCoddane">CODDANE</label>
+            <input type="text" id="docCoddane" required readonly />
+          </div>
+          <div class="form-group">
+            <label for="docFecha">FECHA (Editable)</label>
+            <input type="date" id="docFecha" required />
+          </div>
+          <div class="form-group">
+            <label for="docInstitucion">INSTITUCION EDUCATIVA</label>
+            <input type="text" id="docInstitucion" readonly />
+          </div>
+          <div class="form-group">
+            <label for="docMunicipio">MUNICIPIO</label>
+            <input type="text" id="docMunicipio" readonly />
+          </div>
+          <div class="form-group">
+            <label for="docNombresApellidos">NOMBRES Y APELLIDOS DE DOCENTES</label>
+            <input type="text" id="docNombresApellidos" required />
+          </div>
+          <div class="form-group">
+            <label for="docCcNo">CC. No</label>
+            <input type="text" id="docCcNo" required />
+          </div>
+        </div>
+
+        <div class="docente-subgrid">
+          <div class="docente-group-box">
+            <div class="docente-group-title">CARGO DOCENTE (Diligenciamiento directo)</div>
+            <div class="crud-form-grid">
+              <div class="form-group">
+                <label for="docRector">RECTOR (A)</label>
+                <input type="text" id="docRector" maxlength="20" />
+              </div>
+              <div class="form-group">
+                <label for="docCoord">COORD.</label>
+                <input type="text" id="docCoord" maxlength="20" />
+              </div>
+              <div class="form-group">
+                <label for="docOrient">ORIENT.</label>
+                <input type="text" id="docOrient" maxlength="20" />
+              </div>
+              <div class="form-group">
+                <label for="docPrees">PREES.</label>
+                <input type="text" id="docPrees" maxlength="20" />
+              </div>
+              <div class="form-group">
+                <label for="docPrim">PRIM.</label>
+                <input type="text" id="docPrim" maxlength="20" />
+              </div>
+              <div class="form-group">
+                <label for="docArea">ÁREA</label>
+                <input type="text" id="docArea" />
+              </div>
+            </div>
+          </div>
+
+          <div class="docente-group-box">
+            <div class="docente-group-title">LABORÓ (Diligenciamiento directo)</div>
+            <div class="crud-form-grid" style="grid-template-columns: repeat(2, 1fr);">
+              <div class="form-group">
+                <label for="docLaboroSi">SI</label>
+                <input type="text" id="docLaboroSi" maxlength="10" />
+              </div>
+              <div class="form-group">
+                <label for="docLaboroNo">NO</label>
+                <input type="text" id="docLaboroNo" maxlength="10" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="crud-form-grid" style="margin-top: 12px;">
+          <div class="form-group">
+            <label for="docHorasLaboradas">N° DE HORAS LABORADAS</label>
+            <input type="number" id="docHorasLaboradas" min="0" step="0.5" required />
+          </div>
+          <div class="form-group">
+            <label for="docMotivo">MOTIVO</label>
+            <input type="text" id="docMotivo" />
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="btnCancelDocenteModal" class="btn btn-outline btn-sm">Cerrar</button>
+          <button type="submit" class="btn btn-success btn-sm">Agregar a R.Docentes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL OPERADOR: CONSULTAR R.DOCENTES POR FECHA (SOLO CONSULTA) -->
+  <div id="operatorDocentesDateModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <div>
+          <h3>Consultar Mis Registros por Fecha — R.Docentes</h3>
+          <p class="muted-text">Vista de solo consulta para su CODDANE. No permite modificar ni eliminar.</p>
+        </div>
+        <button type="button" id="btnCloseOperatorDateModal" class="btn-icon" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <div class="modal-body-scroll">
+        <div class="crud-toolbar">
+          <div class="inline-control">
+            <input type="date" id="operatorQueryDateInput" aria-label="Fecha de consulta" />
+            <button type="button" id="btnOperatorQueryDate" class="btn btn-primary btn-sm">Consultar Fecha</button>
+            <button type="button" id="btnOperatorQueryAllDates" class="btn btn-outline btn-sm">Ver Todas</button>
+          </div>
+          <div class="crud-toolbar-actions">
+            <span id="operatorDateCountText" class="crud-count">0 registros</span>
+            <button type="button" id="btnExportOperatorDocentesExcel" class="btn btn-success btn-sm">Exportar RDocentes.xlsx</button>
+          </div>
+        </div>
+
+        <div class="table-responsive crud-table-wrap">
+          <table id="operatorDateTable" class="matrix-table crud-table">
+            <thead id="operatorDateTableHead"></thead>
+            <tbody id="operatorDateTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-actions crud-modal-footer">
+        <button type="button" id="btnCloseOperatorDateModalFooter" class="btn btn-outline btn-sm">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL ADMINISTRADOR: CONSULTA Y EXPORTACIÓN R.DOCENTES -->
+  <div id="rdocentesAdminModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <div>
+          <h3>Consulta R.Docentes</h3>
+          <p class="muted-text">Filtre por CODDANE, fecha o cualquier ítem y exporte el resultado a RDocentes.xlsx.</p>
+        </div>
+        <button type="button" id="btnCloseRDocentesModal" class="btn-icon" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <div class="modal-body-scroll">
+        <div class="filters-grid" style="margin-top: 0; padding-top: 0; border-top: none; margin-bottom: 12px;">
+          <div class="control-group">
+            <label for="rdocentesCoddaneFilter">CODDANE</label>
+            <input type="text" id="rdocentesCoddaneFilter" placeholder="Filtrar CODDANE..." />
+          </div>
+          <div class="control-group">
+            <label for="rdocentesDateFilter">Fecha Registrada</label>
+            <input type="date" id="rdocentesDateFilter" />
+          </div>
+          <div class="control-group">
+            <label for="rdocentesSearchInput">Búsqueda General</label>
+            <input type="text" id="rdocentesSearchInput" placeholder="Docente, CC. No, cargo, área, motivo..." />
+          </div>
+          <div class="control-group filter-actions">
+            <button type="button" id="btnRDocentesClearFilters" class="btn btn-outline btn-sm">Limpiar Filtros</button>
+          </div>
+        </div>
+
+        <div class="crud-toolbar">
+          <span id="rdocentesCountText" class="crud-count">0 registros</span>
+          <div class="crud-toolbar-actions">
+            <button type="button" id="btnRDocentesRefresh" class="btn btn-secondary btn-sm">Actualizar</button>
+            <button type="button" id="btnExportRDocentesExcel" class="btn btn-success btn-sm">Exportar RDocentes.xlsx</button>
+          </div>
+        </div>
+
+        <div class="table-responsive crud-table-wrap">
+          <table id="rdocentesTable" class="matrix-table crud-table">
+            <thead id="rdocentesTableHead"></thead>
+            <tbody id="rdocentesTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-actions crud-modal-footer">
+        <button type="button" id="btnCloseRDocentesModalFooter" class="btn btn-outline btn-sm">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL GESTIÓN CRUD (ADMINISTRADOR: USUARIOS / INSTITUCIONES) -->
   <div id="crudModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-card-lg">
@@ -305,7 +509,6 @@
       </div>
 
       <div class="modal-body-scroll">
-        <!-- Barra de búsqueda y acciones -->
         <div class="crud-toolbar">
           <div class="crud-search-wrap">
             <input type="text" id="crudSearchInput" placeholder="Consultar / buscar en todos los campos..." />
@@ -317,7 +520,6 @@
           </div>
         </div>
 
-        <!-- Formulario dinámico Crear / Modificar -->
         <div id="crudFormPanel" class="crud-form-panel hidden">
           <div class="crud-form-header">
             <h4 id="crudFormTitle">Nuevo Registro</h4>
@@ -331,7 +533,6 @@
           </form>
         </div>
 
-        <!-- Tabla dinámica -->
         <div class="table-responsive crud-table-wrap">
           <table id="crudTable" class="matrix-table crud-table">
             <thead id="crudTableHead"></thead>
