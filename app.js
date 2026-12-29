@@ -1382,7 +1382,7 @@ function updateDashboardRealtime() {
   const isAdmin = STATE.user && STATE.user.role === 'ADMINISTRADOR';
 
   document.getElementById('kpi1Value').textContent = `${agg.ieSi} / ${agg.totalIE}`;
-  document.getElementById('kpi1Sub').textContent = `${formatPct(agg.pctReporte)} reportaron (${agg.ieNo} pendientes)`;
+  document.getElementById('kpi1Sub').textContent = `${formatPct(agg.pctReporte)} reportaron (${agg.ieNo} IE pendientes)`;
 
   document.getElementById('kpi2Value').textContent = formatPct(agg.pctDocentes);
   document.getElementById('kpi2Sub').textContent = `${formatInt(agg.docentesSi)} SÍ de ${formatInt(agg.totalDocentes)} docentes`;
