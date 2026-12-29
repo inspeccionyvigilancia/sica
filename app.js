@@ -6,7 +6,7 @@
  */
 
 // REEMPLAZAR con la URL de implementación de Google Apps Script (termina en /exec)
-const API_URL = 'https://script.google.com/macros/s/AKfycbyrEwS-XpR8Ng9otq1yP0Nn8nojBiqx_71FbuC9QrKC-cX8Nuu86RpOZRXdRPhYsVXR/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbxKgL0E_xDlTMoKzNNNrln6OhIct3FXsdhC5j7F4X8cdqn4cfbxmlcfbxoVRO9bLWd6/exec';
 
 const STATE = {
   token: null,
@@ -29,6 +29,16 @@ const STATE = {
     rows: [],
     filteredRows: [],
     editingRowNumber: null
+  },
+  rdocentes: {
+    sheetName: 'R.Docentes',
+    headers: [],
+    rows: [],
+    filteredRows: []
+  },
+  opDocentes: {
+    headers: [],
+    rows: []
   }
 };
 
@@ -61,6 +71,40 @@ function bindEvents() {
     else loadSheetsList();
   });
   document.getElementById('btnCreateSheet').addEventListener('click', onCreateSheet);
+
+  // Operador: R.Docentes (solo agregar + consultar por fecha + exportar Excel)
+  document.getElementById('btnOpenAddDocente').addEventListener('click', openDocenteModal);
+  document.getElementById('btnCloseDocenteModal').addEventListener('click', closeDocenteModal);
+  document.getElementById('btnCancelDocenteModal').addEventListener('click', closeDocenteModal);
+  document.getElementById('docenteForm').addEventListener('submit', onDocenteFormSubmit);
+
+  document.getElementById('btnOpenOperatorDocentesByDate').addEventListener('click', openOperatorDocentesDateModal);
+  document.getElementById('btnCloseOperatorDateModal').addEventListener('click', closeOperatorDocentesDateModal);
+  document.getElementById('btnCloseOperatorDateModalFooter').addEventListener('click', closeOperatorDocentesDateModal);
+  document.getElementById('btnOperatorQueryDate').addEventListener('click', () => {
+    loadOperatorDocentesByDate(document.getElementById('operatorQueryDateInput').value);
+  });
+  document.getElementById('btnOperatorQueryAllDates').addEventListener('click', () => {
+    document.getElementById('operatorQueryDateInput').value = '';
+    loadOperatorDocentesByDate('');
+  });
+  document.getElementById('btnExportOperatorDocentesExcel').addEventListener('click', exportOperatorDocentesToExcel);
+
+  // Administrador: R.Docentes (filtros CODDANE/fecha/búsqueda y exportar RDocentes.xlsx)
+  document.getElementById('btnOpenRDocentes').addEventListener('click', openRDocentesAdminModal);
+  document.getElementById('btnCloseRDocentesModal').addEventListener('click', closeRDocentesAdminModal);
+  document.getElementById('btnCloseRDocentesModalFooter').addEventListener('click', closeRDocentesAdminModal);
+  document.getElementById('rdocentesCoddaneFilter').addEventListener('input', applyRDocentesFilterAndRender);
+  document.getElementById('rdocentesDateFilter').addEventListener('change', applyRDocentesFilterAndRender);
+  document.getElementById('rdocentesSearchInput').addEventListener('input', applyRDocentesFilterAndRender);
+  document.getElementById('btnRDocentesClearFilters').addEventListener('click', () => {
+    document.getElementById('rdocentesCoddaneFilter').value = '';
+    document.getElementById('rdocentesDateFilter').value = '';
+    document.getElementById('rdocentesSearchInput').value = '';
+    applyRDocentesFilterAndRender();
+  });
+  document.getElementById('btnRDocentesRefresh').addEventListener('click', loadRDocentesRecords);
+  document.getElementById('btnExportRDocentesExcel').addEventListener('click', exportRDocentesToExcel);
 
   // Botones Administrador: USUARIO e INSTITUCIONES
   document.getElementById('btnOpenUsuarios').addEventListener('click', () => openCrudModal('usuarios'));
@@ -155,6 +199,9 @@ async function onLogout() {
     }
   } catch (_) {}
   closeCrudModal();
+  closeDocenteModal();
+  closeOperatorDocentesDateModal();
+  closeRDocentesAdminModal();
   STATE.token = null;
   STATE.user = null;
   STATE.rawRows = [];
@@ -239,6 +286,9 @@ async function onChangePasswordSubmit(e) {
 
 async function enterApp() {
   closeCrudModal();
+  closeDocenteModal();
+  closeOperatorDocentesDateModal();
+  closeRDocentesAdminModal();
   document.getElementById('authView').classList.add('hidden');
   document.getElementById('appView').classList.remove('hidden');
 
@@ -249,6 +299,7 @@ async function enterApp() {
     ? 'ADMINISTRADOR · Solo Consulta y Gestión'
     : 'OPERADOR · CODDANE: ' + STATE.user.coddane;
 
+  document.getElementById('operatorDocentesBox').classList.toggle('hidden', isAdmin);
   document.getElementById('adminCreateSheetBox').classList.toggle('hidden', !isAdmin);
   document.getElementById('adminManageBox').classList.toggle('hidden', !isAdmin);
   document.getElementById('adminFiltersBox').classList.toggle('hidden', !isAdmin);
@@ -259,16 +310,344 @@ async function enterApp() {
   await loadSheetsList();
 }
 
+/* ============================================================================
+ * OPERADOR: REGISTRO DIRECTO Y CONSULTA POR FECHA EN R.DOCENTES
+ * ============================================================================ */
+
+function getTodayIsoDate() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+async function openDocenteModal() {
+  if (!STATE.user || STATE.user.role !== 'OPERADOR') return;
+
+  document.getElementById('docenteForm').reset();
+  document.getElementById('docCoddane').value = STATE.user.coddane || '';
+  document.getElementById('docFecha').value = getTodayIsoDate();
+  document.getElementById('docMunicipio').value = STATE.user.municipio || '';
+  document.getElementById('docInstitucion').value = STATE.user.institucion || '';
+  document.getElementById('docenteModal').classList.remove('hidden');
+
+  try {
+    const res = await apiCall({
+      action: 'getCoddaneLookup',
+      token: STATE.token,
+      coddane: STATE.user.coddane
+    }, 'Autocompletando información por CODDANE...');
+
+    if (res.data) {
+      document.getElementById('docCoddane').value = res.data.coddane || STATE.user.coddane || '';
+      if (res.data.municipio) document.getElementById('docMunicipio').value = res.data.municipio;
+      if (res.data.institucion) document.getElementById('docInstitucion').value = res.data.institucion;
+    }
+  } catch (_) {}
+}
+
+function closeDocenteModal() {
+  const modal = document.getElementById('docenteModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+async function onDocenteFormSubmit(e) {
+  e.preventDefault();
+  if (!STATE.user || STATE.user.role !== 'OPERADOR') return;
+
+  const record = {
+    coddane: document.getElementById('docCoddane').value.trim(),
+    fecha: document.getElementById('docFecha').value,
+    municipio: document.getElementById('docMunicipio').value.trim(),
+    institucion: document.getElementById('docInstitucion').value.trim(),
+    nombresApellidos: document.getElementById('docNombresApellidos').value.trim(),
+    ccNo: document.getElementById('docCcNo').value.trim(),
+    rector: document.getElementById('docRector').value.trim(),
+    coord: document.getElementById('docCoord').value.trim(),
+    orient: document.getElementById('docOrient').value.trim(),
+    prees: document.getElementById('docPrees').value.trim(),
+    prim: document.getElementById('docPrim').value.trim(),
+    area: document.getElementById('docArea').value.trim(),
+    laboroSi: document.getElementById('docLaboroSi').value.trim(),
+    laboroNo: document.getElementById('docLaboroNo').value.trim(),
+    horasLaboradas: document.getElementById('docHorasLaboradas').value,
+    motivo: document.getElementById('docMotivo').value.trim()
+  };
+
+  if (!record.fecha || !record.nombresApellidos || !record.ccNo) {
+    showToast('Complete FECHA, NOMBRES Y APELLIDOS DE DOCENTES y CC. No.', 'error');
+    return;
+  }
+
+  if (!record.laboroSi && !record.laboroNo) {
+    showToast('Diligencie SI o NO en LABORÓ.', 'error');
+    return;
+  }
+
+  try {
+    const res = await apiCall({
+      action: 'addDocenteRecord',
+      token: STATE.token,
+      record
+    }, 'Guardando registro en R.Docentes...');
+
+    showToast(res.message || 'Registro agregado en R.Docentes.', 'success');
+
+    ['docNombresApellidos', 'docCcNo', 'docRector', 'docCoord', 'docOrient', 'docPrees', 'docPrim', 'docArea', 'docLaboroSi', 'docLaboroNo', 'docHorasLaboradas', 'docMotivo']
+      .forEach(id => { document.getElementById(id).value = ''; });
+    document.getElementById('docNombresApellidos').focus();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function openOperatorDocentesDateModal() {
+  if (!STATE.user || STATE.user.role !== 'OPERADOR') return;
+  const today = getTodayIsoDate();
+  document.getElementById('operatorQueryDateInput').value = today;
+  document.getElementById('operatorDocentesDateModal').classList.remove('hidden');
+  await loadOperatorDocentesByDate(today);
+}
+
+function closeOperatorDocentesDateModal() {
+  const modal = document.getElementById('operatorDocentesDateModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+async function loadOperatorDocentesByDate(dateVal) {
+  try {
+    const res = await apiCall({
+      action: 'getOperatorDocentesByDate',
+      token: STATE.token,
+      date: dateVal || ''
+    }, 'Consultando registros por fecha...');
+
+    STATE.opDocentes.headers = res.headers || [];
+    STATE.opDocentes.rows = res.rows || [];
+    renderOperatorDocentesDateTable();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+function renderOperatorDocentesDateTable() {
+  const thead = document.getElementById('operatorDateTableHead');
+  const tbody = document.getElementById('operatorDateTableBody');
+  const countText = document.getElementById('operatorDateCountText');
+  const headers = STATE.opDocentes.headers;
+  const rows = STATE.opDocentes.rows;
+
+  countText.textContent = `${rows.length} registros`;
+
+  thead.innerHTML = `<tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr>`;
+  tbody.innerHTML = '';
+
+  if (rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="${Math.max(headers.length, 1)}" style="padding:20px;text-align:center;color:#6e7c7c;">No hay registros para la fecha seleccionada.</td></tr>`;
+    return;
+  }
+
+  rows.forEach(row => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = headers.map((_, idx) => `<td>${escapeHtml(row[idx] !== undefined ? row[idx] : '')}</td>`).join('');
+    tbody.appendChild(tr);
+  });
+}
+
+function exportOperatorDocentesToExcel() {
+  if (typeof XLSX === 'undefined') {
+    showToast('No se pudo cargar la librería de exportación a Excel.', 'error');
+    return;
+  }
+
+  const headers = STATE.opDocentes.headers || [];
+  const rows = STATE.opDocentes.rows || [];
+
+  if (rows.length === 0) {
+    showToast('No hay registros para exportar en la consulta actual.', 'info');
+    return;
+  }
+
+  const dateFilter = document.getElementById('operatorQueryDateInput').value || 'TODAS';
+  const sheetData = [
+    ['SECRETARÍA DE EDUCACIÓN DE CALDAS - UNIDAD DE INSPECCIÓN Y VIGILANCIA'],
+    [`REPORTE R.DOCENTES - OPERADOR CODDANE: ${STATE.user.coddane} - FECHA: ${dateFilter}`],
+    [],
+    headers,
+    ...rows
+  ];
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(sheetData);
+  ws['!cols'] = headers.map(() => ({ wch: 22 }));
+  XLSX.utils.book_append_sheet(wb, ws, 'R.Docentes');
+  XLSX.writeFile(wb, 'RDocentes.xlsx');
+
+  showToast('Archivo RDocentes.xlsx descargado correctamente.', 'success');
+}
+
+/* ============================================================================
+ * ADMINISTRADOR: CONSULTA Y EXPORTACIÓN R.DOCENTES (RDocentes.xlsx)
+ * ============================================================================ */
+
+async function openRDocentesAdminModal() {
+  if (!STATE.user || STATE.user.role !== 'ADMINISTRADOR') return;
+  document.getElementById('rdocentesCoddaneFilter').value = '';
+  document.getElementById('rdocentesDateFilter').value = '';
+  document.getElementById('rdocentesSearchInput').value = '';
+  document.getElementById('rdocentesAdminModal').classList.remove('hidden');
+  await loadRDocentesRecords();
+}
+
+function closeRDocentesAdminModal() {
+  const modal = document.getElementById('rdocentesAdminModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+async function loadRDocentesRecords() {
+  try {
+    const res = await apiCall({
+      action: 'getDocentesRecords',
+      token: STATE.token
+    }, 'Cargando R.Docentes...');
+
+    STATE.rdocentes.sheetName = res.sheetName || 'R.Docentes';
+    STATE.rdocentes.headers = res.headers || [];
+    STATE.rdocentes.rows = res.rows || [];
+    applyRDocentesFilterAndRender();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+function normalizeDateIso(val) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  }
+  const dt = new Date(s);
+  if (!isNaN(dt.getTime())) {
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+  return s;
+}
+
+function findDocentesColumnIndexes(headers) {
+  const norm = headers.map(h => normalizeClientText(h));
+  const idxCoddane = norm.findIndex(h => h.includes('coddane') || h.includes('dane'));
+  const idxFecha = norm.findIndex(h => h === 'fecha' || h.includes('fecha'));
+  return { idxCoddane, idxFecha };
+}
+
+function applyRDocentesFilterAndRender() {
+  const qDane = normalizeClientText(document.getElementById('rdocentesCoddaneFilter').value);
+  const qDate = normalizeDateIso(document.getElementById('rdocentesDateFilter').value);
+  const qText = normalizeClientText(document.getElementById('rdocentesSearchInput').value);
+
+  const { idxCoddane, idxFecha } = findDocentesColumnIndexes(STATE.rdocentes.headers || []);
+
+  STATE.rdocentes.filteredRows = (STATE.rdocentes.rows || []).filter(row => {
+    const matchDane = !qDane || (
+      idxCoddane !== -1
+        ? normalizeClientText(row[idxCoddane]).includes(qDane)
+        : row.some(val => normalizeClientText(val).includes(qDane))
+    );
+
+    const matchDate = !qDate || (
+      idxFecha !== -1
+        ? normalizeDateIso(row[idxFecha]) === qDate
+        : row.some(val => normalizeDateIso(val) === qDate)
+    );
+
+    const matchText = !qText || row.some(val => normalizeClientText(val).includes(qText));
+
+    return matchDane && matchDate && matchText;
+  });
+
+  renderRDocentesTable();
+}
+
+function renderRDocentesTable() {
+  const thead = document.getElementById('rdocentesTableHead');
+  const tbody = document.getElementById('rdocentesTableBody');
+  const countText = document.getElementById('rdocentesCountText');
+  const headers = STATE.rdocentes.headers;
+  const rows = STATE.rdocentes.filteredRows;
+
+  countText.textContent = `${rows.length} de ${STATE.rdocentes.rows.length} registros`;
+
+  thead.innerHTML = `
+    <tr>
+      ${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}
+    </tr>
+  `;
+
+  tbody.innerHTML = '';
+
+  if (rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="${Math.max(headers.length, 1)}" style="padding:20px;text-align:center;color:#6e7c7c;">No se encontraron registros en R.Docentes.</td></tr>`;
+    return;
+  }
+
+  rows.forEach(row => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = headers.map((_, idx) => {
+      const val = row[idx] !== undefined ? row[idx] : '';
+      return `<td>${escapeHtml(val)}</td>`;
+    }).join('');
+    tbody.appendChild(tr);
+  });
+}
+
+function exportRDocentesToExcel() {
+  if (typeof XLSX === 'undefined') {
+    showToast('No se pudo cargar la librería de exportación a Excel.', 'error');
+    return;
+  }
+
+  const headers = STATE.rdocentes.headers;
+  const rows = STATE.rdocentes.filteredRows;
+
+  if (!rows || rows.length === 0) {
+    showToast('No hay registros en R.Docentes para exportar.', 'info');
+    return;
+  }
+
+  const sheetData = [
+    ['SECRETARÍA DE EDUCACIÓN DE CALDAS - UNIDAD DE INSPECCIÓN Y VIGILANCIA'],
+    ['REPORTE R.DOCENTES - CESE DE ACTIVIDADES'],
+    [],
+    headers,
+    ...rows
+  ];
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(sheetData);
+  ws['!cols'] = headers.map(() => ({ wch: 22 }));
+  XLSX.utils.book_append_sheet(wb, ws, 'R.Docentes');
+  XLSX.writeFile(wb, 'RDocentes.xlsx');
+
+  showToast('Archivo RDocentes.xlsx descargado correctamente.', 'success');
+}
+
+/* ============================================================================
+ * PESTAÑAS Y MATRIZ DE TABULACIÓN
+ * ============================================================================ */
+
 async function loadSheetsList(selectSheetName = null) {
   try {
     const res = await apiCall({ action: 'getSheets', token: STATE.token }, 'Cargando pestañas...');
     const isAdmin = STATE.user.role === 'ADMINISTRADOR';
     STATE.templateSheet = res.templateSheet || '01/01/2027';
 
-    // Filtro preventivo en cliente: ocultar Usuarios, Instituciones y (para operadores) 01/01/2027
+    // Filtro preventivo en cliente: ocultar Usuarios, Instituciones, R.Docentes y (para operadores) 01/01/2027
     STATE.sheets = (res.sheets || []).filter(name => {
       const norm = normalizeClientText(name);
-      if (norm === 'instituciones' || norm === 'usuarios') return false;
+      if (norm === 'instituciones' || norm === 'usuarios' || norm === 'r.docentes') return false;
       if (!isAdmin && norm === '01/01/2027') return false;
       return true;
     });
