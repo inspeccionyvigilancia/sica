@@ -190,6 +190,7 @@ input[type="text"],
 input[type="password"],
 input[type="email"],
 input[type="number"],
+input[type="date"],
 select {
   width: 100%;
   padding: 10px 12px;
@@ -201,11 +202,41 @@ select {
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 
+input[readonly] {
+  background: #f2f5f7;
+  color: var(--brand-blue);
+  font-weight: 600;
+}
+
 input:focus,
 select:focus {
   outline: none;
   border-color: var(--brand-blue);
   box-shadow: 0 0 0 3px rgba(9, 64, 98, 0.14);
+}
+
+.docente-subgrid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.docente-group-box {
+  background: #f7fafc;
+  border: 1.5px solid var(--border-color);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.docente-group-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--brand-blue);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 4px;
 }
 
 .auth-links {
@@ -381,7 +412,6 @@ select:focus {
   gap: 8px;
 }
 
-/* Barra botones USUARIO e INSTITUCIONES */
 .admin-manage-bar {
   margin-top: 16px;
   padding-top: 14px;
@@ -754,7 +784,7 @@ select:focus {
 
 .crud-form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 12px;
 }
 
@@ -809,6 +839,9 @@ select:focus {
 @media (max-width: 1024px) {
   .charts-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .docente-subgrid {
+    grid-template-columns: 1fr;
   }
 }
 
